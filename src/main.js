@@ -2,7 +2,13 @@ import './styles.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-import { CAMERA_VIEWS, LIGHT_THEMES, WATER_Y } from './scene/layout.js';
+import {
+  CAMERA_VIEWS,
+  LIGHT_THEMES,
+  SEASON_PRESETS,
+  WATER_Y,
+  WEATHER_PRESETS,
+} from './scene/layout.js';
 import { createFoliageUniforms } from './shaders/foliageShader.js';
 import { buildTerrain } from './scene/terrain.js';
 import { createCreekWater } from './scene/water.js';
@@ -13,6 +19,8 @@ import { buildTreesAndShrubs } from './scene/trees.js';
 import { buildGroundFlora } from './scene/groundFlora.js';
 import { buildSakuraPetalSystem } from './scene/petals.js';
 import { buildAtmosphere } from './scene/atmosphere.js';
+import { buildVolumetricClouds } from './scene/clouds.js';
+import { buildWeatherSystem } from './scene/weather.js';
 import { GardenAmbientAudio } from './audio/ambientAudio.js';
 
 // =========================================================================
@@ -80,9 +88,13 @@ fillLight.position.set(-14, 10, 16);
 scene.add(fillLight);
 
 // =========================================================================
-// 3. BUILD GARDEN WORLD
+// 3. BUILD GARDEN WORLD (WITH CLOUDS, WEATHER & FOUR SEASONS)
 // =========================================================================
 const foliageUniforms = createFoliageUniforms();
+const envUniforms = {
+  uSnowAmount: { value: 0.0 },
+  uSnowColor: { value: new THREE.Color('#eef4fb') },
+};
 const terrainUniforms = {
   uTime: foliageUniforms.uTime,
   uSunColor: { value: new THREE.Color('#fff3d6') },
@@ -92,7 +104,10 @@ const terrainUniforms = {
 const atmosphere = buildAtmosphere(pixelRatio);
 scene.add(atmosphere.group);
 
-const terrain = buildTerrain(terrainUniforms);
+const clouds = buildVolumetricClouds();
+scene.add(clouds.mesh);
+
+const terrain = buildTerrain(terrainUniforms, envUniforms);
 scene.add(terrain.group);
 
 const water = createCreekWater(renderer);
@@ -101,13 +116,13 @@ scene.add(water.mesh);
 const koiSchool = buildKoiSchool();
 scene.add(koiSchool.group);
 
-const architecture = buildArchitecture();
+const architecture = buildArchitecture(envUniforms);
 scene.add(architecture.group);
 
-const gardenProps = buildGardenProps();
+const gardenProps = buildGardenProps(envUniforms);
 scene.add(gardenProps.group);
 
-const trees = buildTreesAndShrubs(foliageUniforms);
+const trees = buildTreesAndShrubs(foliageUniforms, envUniforms);
 scene.add(trees.group);
 
 const groundFlora = buildGroundFlora(foliageUniforms);
@@ -116,49 +131,118 @@ scene.add(groundFlora.group);
 const petals = buildSakuraPetalSystem(trees.petalSpawnZones);
 scene.add(petals.group);
 
+const weatherFx = buildWeatherSystem(pixelRatio);
+scene.add(weatherFx.group);
+
 const audio = new GardenAmbientAudio();
 
 // =========================================================================
-// 4. SMOOTH LIGHTING & ATMOSPHERE THEME ENGINE (晨光 / 黄昏 / 月色)
+// 4. COMPOSITE ENVIRONMENT ENGINE (TIME × SEASON × WEATHER)
 // =========================================================================
-function cloneThemeState(t) {
+let activeLightId = 'morning';
+let activeSeasonId = 'spring';
+let activeWeatherId = 'clear';
+let userWind = 1.0;
+let userPetalDensity = 1.0;
+let userCloudScale = 1.0;
+
+function computeTargetEnv(lightId, seasonId, weatherId) {
+  const lt = LIGHT_THEMES[lightId];
+  const sn = SEASON_PRESETS[seasonId];
+  const wt = WEATHER_PRESETS[weatherId];
+
+  const skyHue = new THREE.Color(sn.skyHueTint);
+  const fogTint = new THREE.Color(sn.fogTint);
+  const overcastGrey = new THREE.Color(lightId === 'night' ? '#253145' : lightId === 'dusk' ? '#79686e' : '#9eabac');
+
+  const skyZenith = new THREE.Color(lt.skyZenith).multiply(skyHue).lerp(overcastGrey, wt.fogGreyBlend * 0.72);
+  const skyMid = new THREE.Color(lt.skyMid).multiply(skyHue).lerp(overcastGrey, wt.fogGreyBlend * 0.65);
+  const skyHorizon = new THREE.Color(lt.skyHorizon).multiply(fogTint).lerp(overcastGrey, wt.fogGreyBlend * 0.55);
+  const fogColor = new THREE.Color(lt.fogColor).multiply(fogTint).lerp(overcastGrey, wt.fogGreyBlend * 0.62);
+
+  // Cloud lighting adapts authentically to morning ivory, dusk alpenglow, night silver-indigo & rain storm darkening
+  const cloudTop = new THREE.Color(
+    lightId === 'morning' ? '#fdfaf3' : lightId === 'dusk' ? '#ffd0a6' : '#587096'
+  ).lerp(new THREE.Color(lightId === 'night' ? '#29354a' : '#859096'), wt.cloudDarkness);
+
+  const cloudBottom = new THREE.Color(
+    lightId === 'morning' ? '#b8c6c9' : lightId === 'dusk' ? '#8c697a' : '#25344f'
+  ).lerp(new THREE.Color(lightId === 'night' ? '#172032' : '#56626a'), wt.cloudDarkness);
+
+  const cloudRim = new THREE.Color(
+    lightId === 'morning' ? '#fff7e0' : lightId === 'dusk' ? '#ffae70' : '#a8c4ef'
+  ).multiplyScalar(Math.max(0.25, 1.0 - wt.cloudDarkness * 1.1));
+
+  // Snow accumulation: full winter blanket (1.0), or gentle romantic dusting if user turns on Snow in Spring/Autumn
+  const snowAmount = Math.min(1.0, Math.max(sn.snowAmount, wt.extraSnowDust));
+  const snowColor = new THREE.Color(
+    lightId === 'morning' ? '#f1f6fc' : lightId === 'dusk' ? '#edd9d0' : '#b7cbe4'
+  );
+
+  const precipTint = new THREE.Color(
+    lightId === 'morning' ? '#eef5f8' : lightId === 'dusk' ? '#f5d4c2' : '#b8d0ee'
+  );
+
+  // Celestial visibility dimmed naturally behind heavy rain/snow clouds
+  const skyClearFactor = Math.max(0.12, 1.0 - wt.cloudDarkness * 1.65 - (wt.snowStrength * 0.65));
+
   return {
-    skyZenith: new THREE.Color(t.skyZenith),
-    skyMid: new THREE.Color(t.skyMid),
-    skyHorizon: new THREE.Color(t.skyHorizon),
-    fogColor: new THREE.Color(t.fogColor),
-    fogDensity: t.fogDensity,
-    sunColor: new THREE.Color(t.sunColor),
-    sunIntensity: t.sunIntensity,
-    sunPos: new THREE.Vector3(...t.sunPos),
-    hemiSky: new THREE.Color(t.hemiSky),
-    hemiGround: new THREE.Color(t.hemiGround),
-    hemiIntensity: t.hemiIntensity,
-    fillColor: new THREE.Color(t.fillColor),
-    fillIntensity: t.fillIntensity,
-    waterDeep: new THREE.Color(t.waterDeep),
-    waterShallow: new THREE.Color(t.waterShallow),
-    waterSpec: new THREE.Color(t.waterSpec),
-    shojiGlow: t.shojiGlow,
-    lanternIntensity: t.lanternIntensity,
-    lanternGlow: t.lanternGlow,
-    exposure: t.exposure,
-    fireflyOpacity: t.fireflyOpacity,
-    starOpacity: t.starOpacity,
-    moonOpacity: t.moonOpacity,
-    sunDiscOpacity: t.sunDiscOpacity,
-    sunDiscColor: new THREE.Color(t.sunDiscColor),
-    mistOpacity: t.mistOpacity,
-    mistColor: new THREE.Color(t.mistColor),
-    sssTint: new THREE.Color(t.sssTint),
-    sssStrength: t.sssStrength,
+    skyZenith,
+    skyMid,
+    skyHorizon,
+    fogColor,
+    fogDensity: lt.fogDensity * wt.fogMult,
+    sunColor: new THREE.Color(lt.sunColor),
+    sunIntensity: lt.sunIntensity * wt.sunMult,
+    sunPos: new THREE.Vector3(...lt.sunPos),
+    hemiSky: new THREE.Color(lt.hemiSky).lerp(overcastGrey, wt.fogGreyBlend * 0.4),
+    hemiGround: new THREE.Color(lt.hemiGround).lerp(new THREE.Color('#8e9baa'), snowAmount * 0.45),
+    hemiIntensity: lt.hemiIntensity * wt.hemiMult,
+    fillColor: new THREE.Color(lt.fillColor),
+    fillIntensity: lt.fillIntensity,
+    waterDeep: new THREE.Color(lt.waterDeep),
+    waterShallow: new THREE.Color(lt.waterShallow),
+    waterSpec: new THREE.Color(lt.waterSpec),
+    shojiGlow: lt.shojiGlow + (wt.rainStrength * 0.35) + (sn.snowAmount * 0.25),
+    lanternIntensity: lt.lanternIntensity + (wt.rainStrength * 0.65) + (sn.snowAmount * 0.45),
+    lanternGlow: lt.lanternGlow + (wt.rainStrength * 0.32) + (sn.snowAmount * 0.25),
+    exposure: lt.exposure * (1.0 - wt.cloudDarkness * 0.08),
+    fireflyOpacity: lt.fireflyOpacity * sn.fireflyBoost * (1.0 - wt.rainStrength * 0.85),
+    starOpacity: lt.starOpacity * skyClearFactor,
+    moonOpacity: lt.moonOpacity * Math.max(0.22, skyClearFactor),
+    sunDiscOpacity: lt.sunDiscOpacity * skyClearFactor,
+    sunDiscColor: new THREE.Color(lt.sunDiscColor),
+    mistOpacity: Math.min(0.62, lt.mistOpacity + wt.mistBonus),
+    mistColor: new THREE.Color(lt.mistColor).multiply(fogTint).lerp(overcastGrey, wt.fogGreyBlend * 0.5),
+    sssTint: new THREE.Color(sn.sssOverride || lt.sssTint),
+    sssStrength: lt.sssStrength * Math.max(0.45, wt.sunMult),
+    cloudTop,
+    cloudBottom,
+    cloudRim,
+    cloudOpacity: wt.cloudOpacity,
+    cloudCoverage: wt.cloudCoverage,
+    rainStrength: wt.rainStrength,
+    snowStrength: wt.snowStrength,
+    snowAmount,
+    snowColor,
+    precipTint,
+    windBonus: wt.windBonus,
+    terrainTint: new THREE.Color(sn.terrainTint),
+    grassTint: new THREE.Color(sn.grassTint),
+    fernTint: new THREE.Color(sn.fernTint),
+    sakuraTint: new THREE.Color(sn.sakuraTint),
+    mapleTint: new THREE.Color(sn.mapleTint),
+    pineTint: new THREE.Color(sn.pineTint),
+    shrubTint: new THREE.Color(sn.shrubTint),
+    lilyPadScale: sn.lilyPadScale,
+    lilyBloomVisible: sn.lilyBloomVisible,
   };
 }
 
-const curTheme = cloneThemeState(LIGHT_THEMES.morning);
-let targetTheme = cloneThemeState(LIGHT_THEMES.morning);
+const curEnv = computeTargetEnv(activeLightId, activeSeasonId, activeWeatherId);
+let targetEnv = computeTargetEnv(activeLightId, activeSeasonId, activeWeatherId);
 
-function applyThemeState(st) {
+function applyEnvState(st) {
   atmosphere.skyUniforms.uZenithColor.value.copy(st.skyZenith);
   atmosphere.skyUniforms.uMidColor.value.copy(st.skyMid);
   atmosphere.skyUniforms.uHorizonColor.value.copy(st.skyHorizon);
@@ -168,6 +252,16 @@ function applyThemeState(st) {
   atmosphere.skyUniforms.uMoonOpacity.value = st.moonOpacity;
   atmosphere.starUniforms.uOpacity.value = st.starOpacity;
   atmosphere.fireflyUniforms.uOpacity.value = st.fireflyOpacity;
+
+  // Volumetric 3D Clouds
+  clouds.uniforms.uTopColor.value.copy(st.cloudTop);
+  clouds.uniforms.uBottomColor.value.copy(st.cloudBottom);
+  clouds.uniforms.uRimColor.value.copy(st.cloudRim);
+  clouds.uniforms.uSunDir.value.copy(st.sunPos).normalize();
+  clouds.uniforms.uFogColor.value.copy(st.fogColor);
+  clouds.uniforms.uOpacity.value = st.cloudOpacity * Math.min(1.15, userCloudScale);
+  clouds.uniforms.uCoverage.value = Math.min(1.1, st.cloudCoverage * userCloudScale);
+  clouds.mesh.visible = userCloudScale > 0.02;
 
   fog.color.copy(st.fogColor);
   fog.density = st.fogDensity;
@@ -183,7 +277,7 @@ function applyThemeState(st) {
   fillLight.color.copy(st.fillColor);
   fillLight.intensity = st.fillIntensity;
 
-  // Water & riverbed caustic lighting sync
+  // Water & riverbed caustics + raindrop ripple dimples
   water.uniforms.uSunDir.value.copy(st.sunPos).normalize();
   water.uniforms.uSunColor.value.copy(st.sunColor);
   water.uniforms.uDeepColor.value.copy(st.waterDeep);
@@ -191,21 +285,32 @@ function applyThemeState(st) {
   water.uniforms.uSpecColor.value.copy(st.waterSpec);
   water.uniforms.uFogColor.value.copy(st.fogColor);
   water.uniforms.uFogDensity.value = st.fogDensity;
+  water.uniforms.uRainStrength.value = st.rainStrength;
 
   terrainUniforms.uSunColor.value.copy(st.sunColor);
-  terrainUniforms.uCausticIntensity.value = Math.max(0.2, st.sunIntensity * 0.45);
+  terrainUniforms.uCausticIntensity.value = Math.max(0.12, st.sunIntensity * 0.45 * (1.0 - st.rainStrength * 0.65));
+
+  // Shared snow accumulation across terrain, roofs, bridge, stones, lanterns & tree branches
+  envUniforms.uSnowAmount.value = st.snowAmount;
+  envUniforms.uSnowColor.value.copy(st.snowColor);
+
+  // Seasonal material tinting
+  terrain.terrainMat.color.copy(st.terrainTint);
+  trees.applySeasonalTints(st.sakuraTint, st.mapleTint, st.pineTint, st.shrubTint);
+  groundFlora.applySeasonState(st.grassTint, st.fernTint, st.lilyPadScale, st.lilyBloomVisible, st.snowAmount);
 
   // Foliage backlit SSS sync
   foliageUniforms.uSunDir.value.copy(st.sunPos).normalize();
   foliageUniforms.uSssColor.value.copy(st.sssTint);
   foliageUniforms.uSssStrength.value = st.sssStrength;
 
-  // Distant mountain atmospheric tinting
-  terrain.mountainMats[0].color.copy(st.fogColor).multiplyScalar(0.68);
-  terrain.mountainMats[1].color.copy(st.fogColor).multiplyScalar(0.80);
-  terrain.mountainMats[2].color.copy(st.fogColor).multiplyScalar(0.92);
+  // Distant mountain atmospheric tinting (dusted pale in Winter snow)
+  const mBase = st.fogColor.clone().lerp(st.snowColor, st.snowAmount * 0.32);
+  terrain.mountainMats[0].color.copy(mBase).multiplyScalar(0.68);
+  terrain.mountainMats[1].color.copy(mBase).multiplyScalar(0.80);
+  terrain.mountainMats[2].color.copy(mBase).multiplyScalar(0.92);
 
-  // Shoji windows, cottage warm halo & stone lanterns glow
+  // Shoji windows, warm veranda halo & Yukimi-doro stone lanterns glow
   for (const sm of architecture.shojiMaterials) {
     sm.emissiveIntensity = st.shojiGlow;
   }
@@ -221,64 +326,70 @@ function applyThemeState(st) {
     if (st.lanternIntensity < 0.02) l.intensity = 0;
   }
 
-  // Subtle moonlight petal readability
   petals.petalMat.emissiveIntensity = st.moonOpacity > 0.4 ? 0.24 : 0.14;
   renderer.toneMappingExposure = st.exposure;
 }
 
-function lerpTheme(dt) {
-  const k = 1 - Math.exp(-dt * 2.6);
-  curTheme.skyZenith.lerp(targetTheme.skyZenith, k);
-  curTheme.skyMid.lerp(targetTheme.skyMid, k);
-  curTheme.skyHorizon.lerp(targetTheme.skyHorizon, k);
-  curTheme.fogColor.lerp(targetTheme.fogColor, k);
-  curTheme.fogDensity += (targetTheme.fogDensity - curTheme.fogDensity) * k;
-  curTheme.sunColor.lerp(targetTheme.sunColor, k);
-  curTheme.sunIntensity += (targetTheme.sunIntensity - curTheme.sunIntensity) * k;
-  curTheme.sunPos.lerp(targetTheme.sunPos, k);
-  curTheme.hemiSky.lerp(targetTheme.hemiSky, k);
-  curTheme.hemiGround.lerp(targetTheme.hemiGround, k);
-  curTheme.hemiIntensity += (targetTheme.hemiIntensity - curTheme.hemiIntensity) * k;
-  curTheme.fillColor.lerp(targetTheme.fillColor, k);
-  curTheme.fillIntensity += (targetTheme.fillIntensity - curTheme.fillIntensity) * k;
-  curTheme.waterDeep.lerp(targetTheme.waterDeep, k);
-  curTheme.waterShallow.lerp(targetTheme.waterShallow, k);
-  curTheme.waterSpec.lerp(targetTheme.waterSpec, k);
-  curTheme.shojiGlow += (targetTheme.shojiGlow - curTheme.shojiGlow) * k;
-  curTheme.lanternIntensity += (targetTheme.lanternIntensity - curTheme.lanternIntensity) * k;
-  curTheme.lanternGlow += (targetTheme.lanternGlow - curTheme.lanternGlow) * k;
-  curTheme.exposure += (targetTheme.exposure - curTheme.exposure) * k;
-  curTheme.fireflyOpacity += (targetTheme.fireflyOpacity - curTheme.fireflyOpacity) * k;
-  curTheme.starOpacity += (targetTheme.starOpacity - curTheme.starOpacity) * k;
-  curTheme.moonOpacity += (targetTheme.moonOpacity - curTheme.moonOpacity) * k;
-  curTheme.sunDiscOpacity += (targetTheme.sunDiscOpacity - curTheme.sunDiscOpacity) * k;
-  curTheme.sunDiscColor.lerp(targetTheme.sunDiscColor, k);
-  curTheme.mistOpacity += (targetTheme.mistOpacity - curTheme.mistOpacity) * k;
-  curTheme.mistColor.lerp(targetTheme.mistColor, k);
-  curTheme.sssTint.lerp(targetTheme.sssTint, k);
-  curTheme.sssStrength += (targetTheme.sssStrength - curTheme.sssStrength) * k;
+function lerpEnv(dt) {
+  const k = 1 - Math.exp(-dt * 2.4);
+  const cKeys = [
+    'skyZenith', 'skyMid', 'skyHorizon', 'fogColor', 'sunColor', 'hemiSky', 'hemiGround',
+    'fillColor', 'waterDeep', 'waterShallow', 'waterSpec', 'sunDiscColor', 'mistColor',
+    'sssTint', 'cloudTop', 'cloudBottom', 'cloudRim', 'snowColor', 'precipTint',
+    'terrainTint', 'grassTint', 'fernTint', 'sakuraTint', 'mapleTint', 'pineTint', 'shrubTint',
+  ];
+  for (const key of cKeys) curEnv[key].lerp(targetEnv[key], k);
+  curEnv.sunPos.lerp(targetEnv.sunPos, k);
 
-  applyThemeState(curTheme);
+  const nKeys = [
+    'fogDensity', 'sunIntensity', 'hemiIntensity', 'fillIntensity', 'shojiGlow',
+    'lanternIntensity', 'lanternGlow', 'exposure', 'fireflyOpacity', 'starOpacity',
+    'moonOpacity', 'sunDiscOpacity', 'mistOpacity', 'sssStrength', 'cloudOpacity',
+    'cloudCoverage', 'rainStrength', 'snowStrength', 'snowAmount', 'windBonus', 'lilyPadScale',
+  ];
+  for (const key of nKeys) curEnv[key] += (targetEnv[key] - curEnv[key]) * k;
+  curEnv.lilyBloomVisible = targetEnv.lilyBloomVisible;
+
+  applyEnvState(curEnv);
 }
 
-applyThemeState(curTheme);
+applyEnvState(curEnv);
 
 // =========================================================================
-// 5. CAMERA PRESET FLY-TO, INTERACTIVE WATER RIPPLES & UI BINDINGS
+// 5. CAMERA PRESET FLY-TO, SEASON / WEATHER / LIGHTING & UI BINDINGS
 // =========================================================================
 let camAnim = null;
 let userInteracting = false;
 let gentleDriftEnabled = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-let windStrength = 1.0;
-let petalDensity = 1.0;
 
 const viewButtons = Array.from(document.querySelectorAll('.view-buttons .pill-btn'));
 const lightButtons = Array.from(document.querySelectorAll('.light-buttons .pill-btn'));
+const seasonButtons = Array.from(document.querySelectorAll('.season-buttons .pill-btn'));
+const weatherButtons = Array.from(document.querySelectorAll('.weather-buttons .pill-btn'));
 const timeCaptionText = document.getElementById('time-caption-text');
+const gardenTitleEl = document.getElementById('garden-title');
+const gardenSubtitleEl = document.getElementById('garden-subtitle');
 
-function setActiveViewButton(viewId) {
-  for (const btn of viewButtons) {
-    const active = btn.dataset.view === viewId;
+function updatePoeticHeader() {
+  const sn = SEASON_PRESETS[activeSeasonId];
+  const wt = WEATHER_PRESETS[activeWeatherId];
+  const timeWord = activeLightId === 'morning' ? '晨光' : activeLightId === 'dusk' ? '暮色' : '月光';
+  const periodWord = activeLightId === 'night' ? sn.nightWord : sn.dayWord;
+  timeCaptionText.textContent = `${periodWord} · ${timeWord}${wt.captionSuffix}`;
+  gardenTitleEl.textContent = sn.titleZh;
+  gardenSubtitleEl.textContent = sn.titleEn;
+}
+
+function refreshTargetEnv() {
+  targetEnv = computeTargetEnv(activeLightId, activeSeasonId, activeWeatherId);
+  updatePoeticHeader();
+  audio.setMode(activeLightId);
+  audio.setRain(WEATHER_PRESETS[activeWeatherId].rainStrength);
+}
+
+function setActiveGroupButton(buttons, dataKey, activeVal) {
+  for (const btn of buttons) {
+    const active = btn.dataset[dataKey] === activeVal;
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   }
@@ -287,7 +398,7 @@ function setActiveViewButton(viewId) {
 function flyToView(viewId) {
   const preset = CAMERA_VIEWS[viewId];
   if (!preset) return;
-  setActiveViewButton(viewId);
+  setActiveGroupButton(viewButtons, 'view', viewId);
   camAnim = {
     startPos: camera.position.clone(),
     endPos: new THREE.Vector3(...preset.pos),
@@ -299,31 +410,50 @@ function flyToView(viewId) {
 }
 
 function setLightingMode(modeId) {
-  const theme = LIGHT_THEMES[modeId];
-  if (!theme) return;
-  targetTheme = cloneThemeState(theme);
-  timeCaptionText.textContent = theme.caption;
-  audio.setMode(modeId);
-
-  for (const btn of lightButtons) {
-    const active = btn.dataset.light === modeId;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-  }
+  if (!LIGHT_THEMES[modeId]) return;
+  activeLightId = modeId;
+  setActiveGroupButton(lightButtons, 'light', modeId);
+  refreshTargetEnv();
 }
 
-viewButtons.forEach((btn) => {
-  btn.addEventListener('click', () => flyToView(btn.dataset.view));
-});
+function setWeatherMode(weatherId) {
+  if (!WEATHER_PRESETS[weatherId]) return;
+  activeWeatherId = weatherId;
+  setActiveGroupButton(weatherButtons, 'weather', weatherId);
+  refreshTargetEnv();
+}
 
-lightButtons.forEach((btn) => {
-  btn.addEventListener('click', () => setLightingMode(btn.dataset.light));
-});
+function setSeasonMode(seasonId) {
+  if (!SEASON_PRESETS[seasonId]) return;
+  const prevSeason = activeSeasonId;
+  activeSeasonId = seasonId;
+  setActiveGroupButton(seasonButtons, 'season', seasonId);
+
+  // Swap seasonal botanical canopy textures & falling/floating/resting leaf systems
+  trees.setSeason(seasonId);
+  petals.setSeason(seasonId);
+
+  // Thoughtful weather pairing: entering Winter gently invites snowfall; leaving snowy Winter returns to clear sky
+  if (seasonId === 'winter' && activeWeatherId === 'clear') {
+    activeWeatherId = 'snow';
+    setActiveGroupButton(weatherButtons, 'weather', 'snow');
+  } else if (prevSeason === 'winter' && seasonId !== 'winter' && activeWeatherId === 'snow') {
+    activeWeatherId = 'clear';
+    setActiveGroupButton(weatherButtons, 'weather', 'clear');
+  }
+
+  refreshTargetEnv();
+}
+
+viewButtons.forEach((btn) => btn.addEventListener('click', () => flyToView(btn.dataset.view)));
+lightButtons.forEach((btn) => btn.addEventListener('click', () => setLightingMode(btn.dataset.light)));
+seasonButtons.forEach((btn) => btn.addEventListener('click', () => setSeasonMode(btn.dataset.season)));
+weatherButtons.forEach((btn) => btn.addEventListener('click', () => setWeatherMode(btn.dataset.weather)));
 
 controls.addEventListener('start', () => {
   userInteracting = true;
   camAnim = null;
-  setActiveViewButton(null);
+  setActiveGroupButton(viewButtons, 'view', null);
 });
 controls.addEventListener('end', () => {
   userInteracting = false;
@@ -373,6 +503,8 @@ const sliderWind = document.getElementById('slider-wind');
 const valWind = document.getElementById('val-wind');
 const sliderPetals = document.getElementById('slider-petals');
 const valPetals = document.getElementById('val-petals');
+const sliderClouds = document.getElementById('slider-clouds');
+const valClouds = document.getElementById('val-clouds');
 const toggleDrift = document.getElementById('toggle-drift');
 toggleDrift.checked = gentleDriftEnabled;
 
@@ -381,33 +513,42 @@ function describeWind(v) {
   if (v < 0.85) return '轻风';
   if (v < 1.45) return '微风';
   if (v < 1.95) return '和风';
-  return '樱吹雪';
+  return '疾风吹雪';
 }
 function describePetals(v) {
   if (v < 0.6) return '疏落';
   if (v < 1.25) return '适中';
   if (v < 1.65) return '纷飞';
-  return '繁花如雪';
+  return '漫天飞舞';
+}
+function describeClouds(v) {
+  if (v < 0.15) return '碧空';
+  if (v < 0.65) return '淡云';
+  if (v < 1.15) return '舒卷';
+  return '云涌';
 }
 
 sliderWind.addEventListener('input', () => {
-  windStrength = parseFloat(sliderWind.value);
-  valWind.textContent = describeWind(windStrength);
-  foliageUniforms.uWindStrength.value = windStrength;
-  water.uniforms.uWindStrength.value = windStrength;
-  audio.setWind(windStrength);
+  userWind = parseFloat(sliderWind.value);
+  valWind.textContent = describeWind(userWind);
+  audio.setWind(userWind + curEnv.windBonus);
 });
 
 sliderPetals.addEventListener('input', () => {
-  petalDensity = parseFloat(sliderPetals.value);
-  valPetals.textContent = describePetals(petalDensity);
+  userPetalDensity = parseFloat(sliderPetals.value);
+  valPetals.textContent = describePetals(userPetalDensity);
+});
+
+sliderClouds.addEventListener('input', () => {
+  userCloudScale = parseFloat(sliderClouds.value);
+  valClouds.textContent = describeClouds(userCloudScale);
 });
 
 toggleDrift.addEventListener('change', () => {
   gentleDriftEnabled = toggleDrift.checked;
 });
 
-// Interactive Water Ripple Clicking (distinguishes clean click from orbit drag)
+// Interactive Water Ripple Clicking
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
 const waterPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WATER_Y);
@@ -461,7 +602,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === '-' || e.key === '_') { sph.radius = Math.min(controls.maxDistance, sph.radius * 1.08); handled = true; }
   if (handled) {
     camAnim = null;
-    setActiveViewButton(null);
+    setActiveGroupButton(viewButtons, 'view', null);
     offset.setFromSpherical(sph);
     camera.position.copy(controls.target).add(offset);
     controls.update();
@@ -480,7 +621,7 @@ window.addEventListener('resize', () => {
 // =========================================================================
 // 6. MAIN ANIMATION LOOP
 // =========================================================================
-let startMs = performance.now();
+const startMs = performance.now();
 let lastMs = startMs;
 let firstFrameDone = false;
 let frameCount = 0;
@@ -493,14 +634,18 @@ function animate(nowMs) {
   const elapsed = (nowMs - startMs) / 1000;
   frameCount++;
 
-  // Update shared shader clocks
+  // Smooth lighting, season & weather crossfading
+  lerpEnv(dt);
+
+  const effectiveWind = userWind + curEnv.windBonus;
   foliageUniforms.uTime.value = elapsed;
+  foliageUniforms.uWindStrength.value = effectiveWind;
   water.uniforms.uTime.value = elapsed;
+  water.uniforms.uWindStrength.value = effectiveWind;
+  clouds.uniforms.uTime.value = elapsed;
+  clouds.uniforms.uWindSpeed.value = 0.42 + effectiveWind * 0.45;
 
-  // Smooth lighting & mood crossfading
-  lerpTheme(dt);
-
-  // Camera preset fly-to transition (smooth cubic ease-out)
+  // Camera preset fly-to transition
   if (camAnim) {
     camAnim.elapsed += dt;
     const t = Math.min(1, camAnim.elapsed / camAnim.duration);
@@ -519,7 +664,7 @@ function animate(nowMs) {
   controls.update();
   if (camera.position.y < 0.72) camera.position.y = 0.72;
 
-  // Animate living garden elements
+  // Animate living garden elements & dynamic weather particles
   koiSchool.update(dt, elapsed);
   groundFlora.update(elapsed);
   architecture.update(elapsed);
@@ -527,10 +672,11 @@ function animate(nowMs) {
     water.addRipple(wx, wz, 0.75);
     audio.playBambooKnock();
   });
-  petals.update(dt, elapsed, windStrength, petalDensity);
-  atmosphere.update(elapsed, curTheme.mistColor, curTheme.mistOpacity);
+  petals.update(dt, elapsed, effectiveWind, userPetalDensity);
+  weatherFx.update(elapsed, effectiveWind, curEnv.rainStrength, curEnv.snowStrength, curEnv.precipTint);
+  atmosphere.update(elapsed, curEnv.mistColor, curEnv.mistOpacity);
 
-  // Real-time planar water reflection pass
+  // Real-time planar water reflection pass (includes 3D clouds, snow roofs, crimson maples!)
   water.updateReflection(scene, camera);
 
   // Crisp hardware-MSAA ACES Filmic main render pass

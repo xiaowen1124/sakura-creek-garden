@@ -7,11 +7,13 @@ export class GardenAmbientAudio {
     this.ctx = null;
     this.master = null;
     this.windGain = null;
+    this.rainGain = null;
     this.cricketGain = null;
     this.enabled = false;
     this.chimeTimer = null;
     this.mode = 'morning';
     this.windStrength = 1.0;
+    this.rainStrength = 0.0;
   }
 
   _initContext() {
@@ -103,6 +105,18 @@ export class GardenAmbientAudio {
     windSrc.connect(windFilter).connect(this.windGain).connect(this.master);
     windSrc.start();
 
+    // 3b. Gentle Rain Patter Layer (雨声淅沥 — high-shelf + warm bandpass rain curtain)
+    const rainSrc = this.ctx.createBufferSource();
+    rainSrc.buffer = noiseBuf;
+    rainSrc.loop = true;
+    const rainFilter = this.ctx.createBiquadFilter();
+    rainFilter.type = 'highpass';
+    rainFilter.frequency.value = 1150;
+    this.rainGain = this.ctx.createGain();
+    this.rainGain.gain.value = 0.0;
+    rainSrc.connect(rainFilter).connect(this.rainGain).connect(this.master);
+    rainSrc.start();
+
     // 4. Subtle Nighttime Crickets (faded in smoothly only in night mode)
     const cricketOsc = this.ctx.createOscillator();
     cricketOsc.type = 'sine';
@@ -191,14 +205,23 @@ export class GardenAmbientAudio {
     this._updateAtmosphereAudio();
   }
 
+  setRain(strength) {
+    this.rainStrength = strength;
+    this._updateAtmosphereAudio();
+  }
+
   _updateAtmosphereAudio() {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     if (this.windGain) {
       this.windGain.gain.setTargetAtTime(0.06 + this.windStrength * 0.14, now, 0.4);
     }
+    if (this.rainGain) {
+      this.rainGain.gain.setTargetAtTime(this.rainStrength * 0.34, now, 0.55);
+    }
     if (this.cricketGain) {
-      this.cricketGain.gain.setTargetAtTime(this.mode === 'night' ? 0.012 : 0.0, now, 0.9);
+      const nightActive = this.mode === 'night' && this.rainStrength < 0.35;
+      this.cricketGain.gain.setTargetAtTime(nightActive ? 0.012 : 0.0, now, 0.9);
     }
   }
 

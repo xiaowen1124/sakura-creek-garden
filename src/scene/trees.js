@@ -1,14 +1,20 @@
 import * as THREE from 'three';
 import { createRng, getTerrainHeight } from './layout.js';
 import {
+  createAutumnCherryLeafTexture,
+  createAutumnMapleSprigTexture,
   createMapleSprigTexture,
   createPineNeedleTexture,
   createSakuraClusterTexture,
   createSakuraPetalTexture,
   createShrubSprigTexture,
+  createSummerCherryLeafTexture,
+  createWinterPineNeedleTexture,
+  createWinterSnowTwigTexture,
 } from '../textures/botanicalTextures.js';
 import { createCherryBarkTextures, createPineBarkTextures } from '../textures/materialTextures.js';
 import { applyBotanicalShader } from '../shaders/foliageShader.js';
+import { applySnowCapShader } from './weather.js';
 
 // Build a smoothly tapered organic branch tube along a CatmullRomCurve3 (with optional root-collar fluting)
 function createTaperedBranchGeo(curve, segs, radialSegs, rStart, rEnd, fluteAmp = 0) {
@@ -552,12 +558,12 @@ function buildMapleTreeData(spec, rng) {
   return { trunkGeo: mergedTrunk, leafPoints };
 }
 
-export function buildTreesAndShrubs(foliageUniforms) {
+export function buildTreesAndShrubs(foliageUniforms, envUniforms) {
   const root = new THREE.Group();
   root.name = 'GardenTreesAndShrubs';
   const rng = createRng(2026);
 
-  // Botanical high-res textures
+  // Botanical high-res Spring textures (Summer / Autumn / Winter textures generated lazily & cached)
   const sakuraTex = createSakuraClusterTexture(101);
   const sakuraPetalTex = createSakuraPetalTexture();
   const pineNeedleTex = createPineNeedleTexture(202);
@@ -565,7 +571,13 @@ export function buildTreesAndShrubs(foliageUniforms) {
   const azaleaFlowerTex = createShrubSprigTexture(true, 404);
   const shrubGreenTex = createShrubSprigTexture(false, 405);
 
-  // Bark PBR textures
+  const seasonalTexCache = {};
+  function getSeasonalTex(key, factory) {
+    if (!seasonalTexCache[key]) seasonalTexCache[key] = factory();
+    return seasonalTexCache[key];
+  }
+
+  // Bark PBR textures (+ snow caps clinging along upper branch ridges in Winter!)
   const cherryBarkTex = createCherryBarkTextures();
   const pineBarkTex = createPineBarkTextures();
 
@@ -582,6 +594,11 @@ export function buildTreesAndShrubs(foliageUniforms) {
     bumpScale: 0.055,
     roughness: 0.92,
   });
+
+  if (envUniforms) {
+    applySnowCapShader(cherryBarkMat, envUniforms, { minY: 0.5, threshold: 0.58, strength: 0.88, keySuffix: 'cherryBark' });
+    applySnowCapShader(pineBarkMat, envUniforms, { minY: 0.5, threshold: 0.58, strength: 0.88, keySuffix: 'pineBark' });
+  }
 
   // Materials with GPU wind sway + backlit Subsurface Scattering (SSS)
   const sakuraMat = new THREE.MeshStandardMaterial({
@@ -743,10 +760,11 @@ export function buildTreesAndShrubs(foliageUniforms) {
   sakuraInst.receiveShadow = true;
   root.add(sakuraInst);
 
-  // Hero 3D Sculpted 5-Petal Blossoms nestled along overhanging hero boughs
+  // Hero 3D Sculpted 5-Petal Blossoms nestled along overhanging hero boughs (Spring only)
+  let heroInst = null;
   if (allHeroFlowers.length > 0) {
     const heroFlowerGeo = createHero3DSakuraBlossomGeo();
-    const heroInst = new THREE.InstancedMesh(heroFlowerGeo, heroBlossomMat, allHeroFlowers.length);
+    heroInst = new THREE.InstancedMesh(heroFlowerGeo, heroBlossomMat, allHeroFlowers.length);
     allHeroFlowers.forEach((hf, idx) => {
       dummy.position.copy(hf.pos);
       dummy.rotation.set(
@@ -942,5 +960,82 @@ export function buildTreesAndShrubs(foliageUniforms) {
   root.add(buildShrubInst(bloomClusters, azaleaMat));
   root.add(buildShrubInst(greenClusters, shrubGreenMat));
 
-  return { group: root, petalSpawnZones };
+  // Repaint per-instance canopy colors cleanly per season so textures never clash with stale tints
+  const seasonCanopyPalettes = {
+    spring: ['#fff4f7', '#fcdce6', '#f7c6d6', '#ffeef2', '#eab4c6'],
+    summer: ['#e8f7de', '#d4edc2', '#f2fce8', '#c6e5b4', '#def2d0'],
+    autumn: ['#fff0dc', '#ffd8b0', '#ffe4be', '#f6c89e', '#ffe9c8'],
+    winter: ['#ffffff', '#f2f7fd', '#eaf2fa', '#fafdff', '#eef5fc'],
+  };
+
+  function setSeason(seasonId) {
+    const cRng = createRng(2026 + seasonId.charCodeAt(0) * 31);
+    const palHex = seasonCanopyPalettes[seasonId] || seasonCanopyPalettes.spring;
+    const pal = palHex.map((h) => new THREE.Color(h));
+
+    if (seasonId === 'spring') {
+      sakuraMat.map = sakuraTex;
+      mapleMat.map = mapleTex;
+      pineNeedleMat.map = pineNeedleTex;
+      azaleaMat.map = azaleaFlowerTex;
+      shrubGreenMat.map = shrubGreenTex;
+    } else if (seasonId === 'summer') {
+      sakuraMat.map = getSeasonalTex('summerCherry', () => createSummerCherryLeafTexture(801));
+      mapleMat.map = mapleTex;
+      pineNeedleMat.map = pineNeedleTex;
+      azaleaMat.map = shrubGreenTex;
+      shrubGreenMat.map = shrubGreenTex;
+    } else if (seasonId === 'autumn') {
+      sakuraMat.map = getSeasonalTex('autumnCherry', () => createAutumnCherryLeafTexture(802));
+      mapleMat.map = getSeasonalTex('autumnMaple', () => createAutumnMapleSprigTexture(803));
+      pineNeedleMat.map = pineNeedleTex;
+      azaleaMat.map = shrubGreenTex;
+      shrubGreenMat.map = shrubGreenTex;
+    } else {
+      const winterTwig = getSeasonalTex('winterTwig', () => createWinterSnowTwigTexture(805));
+      const winterPine = getSeasonalTex('winterPine', () => createWinterPineNeedleTexture(806));
+      sakuraMat.map = winterTwig;
+      mapleMat.map = winterTwig;
+      pineNeedleMat.map = winterPine;
+      azaleaMat.map = winterPine;
+      shrubGreenMat.map = winterPine;
+    }
+
+    sakuraMat.needsUpdate = true;
+    mapleMat.needsUpdate = true;
+    pineNeedleMat.needsUpdate = true;
+    azaleaMat.needsUpdate = true;
+    shrubGreenMat.needsUpdate = true;
+
+    if (heroInst) heroInst.visible = seasonId === 'spring';
+
+    allSakuraClusters.forEach((pt, idx) => {
+      const baseC = pal[Math.floor(cRng() * pal.length)];
+      col.copy(baseC).multiplyScalar(0.84 + pt.outer * 0.18);
+      sakuraInst.setColorAt(idx, col);
+    });
+    sakuraInst.instanceColor.needsUpdate = true;
+
+    allMapleClusters.forEach((pt, idx) => {
+      if (seasonId === 'autumn') {
+        col.setRGB(pt.shade * (0.96 + cRng() * 0.10), pt.shade * (0.90 + cRng() * 0.14), pt.shade * (0.82 + cRng() * 0.12));
+      } else if (seasonId === 'winter') {
+        col.setRGB(pt.shade * 0.95, pt.shade * 0.98, pt.shade * 1.02);
+      } else {
+        col.setRGB(pt.shade * (0.90 + cRng() * 0.16), pt.shade * (0.94 + cRng() * 0.12), pt.shade * (0.84 + cRng() * 0.14));
+      }
+      mapleInst.setColorAt(idx, col);
+    });
+    mapleInst.instanceColor.needsUpdate = true;
+  }
+
+  function applySeasonalTints(sakuraTint, mapleTint, pineTint, shrubTint) {
+    sakuraMat.color.copy(sakuraTint);
+    mapleMat.color.copy(mapleTint);
+    pineNeedleMat.color.copy(pineTint);
+    azaleaMat.color.copy(shrubTint);
+    shrubGreenMat.color.copy(shrubTint);
+  }
+
+  return { group: root, petalSpawnZones, setSeason, applySeasonalTints };
 }

@@ -7,6 +7,7 @@ import {
   createSoftMistTexture,
   createWoodTextures,
 } from '../textures/materialTextures.js';
+import { applySnowCapShader } from './weather.js';
 
 // Shared curve for the arched red bridge (溪桥)
 export function getBridgeDeckY(x) {
@@ -140,7 +141,8 @@ function buildCurvedGableRoof(opts) {
     const slopeAngle = Math.atan2(rise, halfDepth);
     for (let r = 0; r < rafterCount; r++) {
       const rx = ((r / (rafterCount - 1)) - 0.5) * (length - 0.22);
-      dummy.position.set(rx, rise * 0.5 - curveSag * 0.58 - 0.095, side * halfDepth * 0.5);
+      // Tucked cleanly below the concave eave sweep so rafters never poke through outer roof tiles
+      dummy.position.set(rx, rise * 0.5 - curveSag * 0.96 - 0.135, side * halfDepth * 0.5);
       dummy.rotation.set(side * slopeAngle, 0, 0);
       dummy.updateMatrix();
       rafterInst.setMatrixAt(r, dummy.matrix);
@@ -778,7 +780,7 @@ function buildTeaPavilion(materials) {
   };
 }
 
-export function buildArchitecture() {
+export function buildArchitecture(envUniforms) {
   const root = new THREE.Group();
   root.name = 'GardenArchitecture';
 
@@ -874,6 +876,15 @@ export function buildArchitecture() {
     shoji: shojiMat,
     shojiSmall: shojiSmallMat,
   };
+
+  // Smooth winter snow accumulation on curved tile roofs, bridge rails, planks & granite plinths
+  if (envUniforms) {
+    applySnowCapShader(materials.roofTile, envUniforms, { minY: 0.5, threshold: 0.46, strength: 0.94, keySuffix: 'roofTile' });
+    applySnowCapShader(materials.roofDark, envUniforms, { minY: 0.5, threshold: 0.48, strength: 0.90, keySuffix: 'roofDark' });
+    applySnowCapShader(materials.vermilion, envUniforms, { minY: 0.5, threshold: 0.62, strength: 0.85, keySuffix: 'vermilion' });
+    applySnowCapShader(materials.warmDeck, envUniforms, { minY: 0.5, threshold: 0.72, strength: 0.58, keySuffix: 'warmDeck' });
+    applySnowCapShader(materials.granite, envUniforms, { minY: 0.25, threshold: 0.55, strength: 0.82, keySuffix: 'archGranite' });
+  }
 
   const bridge = buildBridge(materials);
   const cottage = buildCottage(materials);

@@ -11,10 +11,11 @@ import {
   smoothstep,
 } from './layout.js';
 import { createGraniteTextures, createSoftMistTexture } from '../textures/materialTextures.js';
+import { applySnowCapShader } from './weather.js';
 
 // Sculpt an organic mossy garden boulder with smooth multi-octave displacement and upward-facing moss mask
 function createMossyBoulderGeometry(rx, ry, rz, seed) {
-  const geo = new THREE.IcosahedronGeometry(1, 3);
+  const geo = new THREE.IcosahedronGeometry(1, 4);
   const pos = geo.attributes.position;
   const v = new THREE.Vector3();
 
@@ -342,7 +343,7 @@ function buildShishiOdoshi(boulderMat) {
   return { group, update };
 }
 
-export function buildGardenProps() {
+export function buildGardenProps(envUniforms) {
   const root = new THREE.Group();
   root.name = 'GardenProps';
 
@@ -370,6 +371,12 @@ export function buildGardenProps() {
   });
   const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#3b2c22', roughness: 0.85 });
 
+  // Authentic snow caps on Yukimi-doro ("snow-viewing") lantern roofs & mossy creek boulders!
+  if (envUniforms) {
+    applySnowCapShader(lanternStoneMat, envUniforms, { minY: 0.2, threshold: 0.42, strength: 0.96, keySuffix: 'lantern' });
+    applySnowCapShader(boulderMat, envUniforms, { minY: 0.12, threshold: 0.44, strength: 0.95, keySuffix: 'boulder' });
+  }
+
   // 1. Two sculpted Yukimi-doro stone lanterns flanking the bridge approaches
   const lanternLights = [];
   const lanternHalos = [];
@@ -395,6 +402,9 @@ export function buildGardenProps() {
     color: '#b4b8ae',
     roughness: 0.85,
   });
+  if (envUniforms) {
+    applySnowCapShader(stepMat, envUniforms, { minY: 0.2, threshold: 0.65, strength: 0.72, keySuffix: 'steps' });
+  }
 
   const rng = createRng(612);
   for (let i = 0; i < STEPPING_STONES.length; i++) {

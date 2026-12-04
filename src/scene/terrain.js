@@ -10,6 +10,7 @@ import {
   smoothstep,
 } from './layout.js';
 import { createGraniteTextures, createRiverbedCobbleTextures } from '../textures/materialTextures.js';
+import { applySnowCapShader } from './weather.js';
 
 // Subtle moss surface grain texture for the garden terrain
 function createMossGroundTexture() {
@@ -52,7 +53,7 @@ function createMossGroundTexture() {
   return tex;
 }
 
-export function buildTerrain(sharedUniforms) {
+export function buildTerrain(sharedUniforms, envUniforms) {
   const group = new THREE.Group();
   group.name = 'GardenTerrain';
 
@@ -132,6 +133,14 @@ export function buildTerrain(sharedUniforms) {
     roughness: 0.92,
     metalness: 0.0,
   });
+  if (envUniforms) {
+    applySnowCapShader(terrainMat, envUniforms, {
+      minY: 0.14,
+      threshold: 0.42,
+      strength: 0.96,
+      keySuffix: 'terrain',
+    });
+  }
 
   const terrainMesh = new THREE.Mesh(geo, terrainMat);
   terrainMesh.receiveShadow = true;
@@ -307,5 +316,5 @@ export function buildTerrain(sharedUniforms) {
   }
   group.add(mountainGroup);
 
-  return { group, mountainMats };
+  return { group, mountainMats, terrainMat };
 }

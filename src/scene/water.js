@@ -36,6 +36,7 @@ const waterFragmentShader = /* glsl */ `
   uniform vec3 uFogColor;
   uniform float uFogDensity;
   uniform float uReflectStrength;
+  uniform float uRainStrength;
   uniform vec4 uRipples[${MAX_RIPPLES}]; // xy = world pos, z = startTime, w = amplitude
 
   varying vec4 vReflCoord;
@@ -70,7 +71,21 @@ const waterFragmentShader = /* glsl */ `
     return v;
   }
 
-  // Compute flowing stream wave height + interactive click ripples
+  // Procedural tiled multi-ring raindrop ripples dimpling the creek surface in rainy weather
+  float rainRippleLayer(vec2 xz, float scale, float speed) {
+    vec2 g = xz * scale;
+    vec2 cell = floor(g);
+    vec2 f = fract(g);
+    float h = hash(cell);
+    float t = fract(uTime * speed + h * 7.13);
+    vec2 center = vec2(0.22 + 0.56 * hash(cell + 19.3), 0.22 + 0.56 * hash(cell + 47.1));
+    float d = length(f - center);
+    float radius = t * 0.44;
+    float ring = exp(-abs(d - radius) * 26.0) * (1.0 - t) * smoothstep(0.0, 0.08, t);
+    return sin((d - radius) * 38.0) * ring;
+  }
+
+  // Compute flowing stream wave height + interactive click ripples + raindrop dimples
   float waterHeight(vec2 xz) {
     float flowSpeed = 0.42 + uWindStrength * 0.14;
     // Flow moves from -z toward +z (downstream toward viewer)
@@ -78,6 +93,14 @@ const waterFragmentShader = /* glsl */ `
     vec2 p2 = xz * vec2(2.35, 1.85) + vec2(uTime * 0.18, -uTime * flowSpeed * 1.45);
     float w = (fbm(p1) - 0.5) * 0.055 + (fbm(p2) - 0.5) * 0.026;
     w += sin(xz.x * 2.9 - xz.y * 1.6 + uTime * 1.6) * 0.008;
+
+    // Dense overlapping raindrop ripples across the stream when raining
+    if (uRainStrength > 0.01) {
+      float r1 = rainRippleLayer(xz, 0.95, 0.92);
+      float r2 = rainRippleLayer(xz + vec2(3.7, 5.1), 1.42, 1.15);
+      float r3 = rainRippleLayer(xz + vec2(-6.2, 2.4), 1.88, 1.38);
+      w += (r1 + r2 * 0.8 + r3 * 0.6) * uRainStrength * 0.032;
+    }
 
     // Expanding concentric interactive ripples
     for (int i = 0; i < ${MAX_RIPPLES}; i++) {
@@ -225,6 +248,7 @@ export function createCreekWater(renderer) {
     uFogColor: { value: new THREE.Color('#cfd8cb') },
     uFogDensity: { value: 0.0155 },
     uReflectStrength: { value: 1.08 },
+    uRainStrength: { value: 0.0 },
     uRipples: { value: ripples },
   };
 

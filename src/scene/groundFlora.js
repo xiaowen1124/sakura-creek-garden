@@ -334,6 +334,7 @@ export function buildGroundFlora(foliageUniforms) {
     { z: 7.8, side: 0.25, count: 4 },
   ];
 
+  const lilyPadEntries = [];
   const floatingItems = [];
   for (const cl of padClusters) {
     for (let k = 0; k < cl.count; k++) {
@@ -353,14 +354,17 @@ export function buildGroundFlora(foliageUniforms) {
       root.add(pad);
 
       let flower = null;
+      let flowerBaseScale = 1.0;
       if (k === 0 || (k === 2 && rng() > 0.45)) {
         flower = createWaterLilyFlowerMesh(rng() > 0.32);
-        flower.scale.setScalar(0.82 + rng() * 0.35);
+        flowerBaseScale = 0.82 + rng() * 0.35;
+        flower.scale.setScalar(flowerBaseScale);
         flower.position.set(x + (rng() - 0.5) * 0.08, WATER_Y + 0.022, z + (rng() - 0.5) * 0.08);
         flower.rotation.y = rng() * Math.PI * 2;
         root.add(flower);
       }
 
+      lilyPadEntries.push({ pad, baseScale: sc, flower, flowerBaseScale });
       floatingItems.push({
         pad,
         flower,
@@ -368,6 +372,27 @@ export function buildGroundFlora(foliageUniforms) {
         baseZ: z,
         phase: rng() * Math.PI * 2,
       });
+    }
+  }
+
+  function applySeasonState(grassTint, fernTint, lilyScale, bloomVisible, snowAmount) {
+    grassMat.color.copy(grassTint);
+    fernMat.color.copy(fernTint);
+    // In winter snow, grass & ferns sit slightly shorter beneath snowpack
+    const winterDuck = 1.0 - snowAmount * 0.32;
+    grassInst.scale.y = winterDuck;
+    fernInst.scale.y = 1.0 - snowAmount * 0.38;
+
+    const showPads = lilyScale > 0.08;
+    for (const item of lilyPadEntries) {
+      item.pad.visible = showPads;
+      if (showPads) item.pad.scale.setScalar(item.baseScale * lilyScale);
+      if (item.flower) {
+        item.flower.visible = showPads && bloomVisible;
+        if (item.flower.visible) {
+          item.flower.scale.setScalar(item.flowerBaseScale * (0.85 + lilyScale * 0.15));
+        }
+      }
     }
   }
 
@@ -387,5 +412,5 @@ export function buildGroundFlora(foliageUniforms) {
     }
   }
 
-  return { group: root, update };
+  return { group: root, update, applySeasonState };
 }

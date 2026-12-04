@@ -915,3 +915,422 @@ export function createLilyPadTexture() {
   ctx.restore();
   return finalizeBotanicalTexture(canvas, 8);
 }
+
+// =========================================================================
+// SEASONAL BOTANICAL TEXTURES (夏 · 秋 · 冬)
+// =========================================================================
+
+// Helper: draw a detailed serrated cherry leaf (樱叶) for Summer Hazakura & Autumn Cherry
+function drawCherryLeaf(ctx, x, y, len, angle, tone) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  const w = len * 0.42;
+
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.bezierCurveTo(-w * 0.95, -len * 0.25, -w * 0.92, -len * 0.72, 0, -len);
+  ctx.bezierCurveTo(w * 0.92, -len * 0.72, w * 0.95, -len * 0.25, 0, 0);
+  ctx.closePath();
+
+  const g = ctx.createLinearGradient(0, 0, 0, -len);
+  g.addColorStop(0.0, tone.base);
+  g.addColorStop(0.55, tone.mid);
+  g.addColorStop(1.0, tone.tip);
+  ctx.fillStyle = g;
+  ctx.fill();
+
+  // Midrib & lateral feather veins
+  ctx.strokeStyle = tone.vein;
+  ctx.lineWidth = Math.max(1.0, len * 0.018);
+  ctx.beginPath();
+  ctx.moveTo(0, -len * 0.04);
+  ctx.lineTo(0, -len * 0.92);
+  ctx.stroke();
+
+  ctx.lineWidth = Math.max(0.7, len * 0.011);
+  for (let i = 1; i <= 5; i++) {
+    const t = i / 6.2;
+    const py = -len * t;
+    const vw = w * Math.sin(t * Math.PI) * 0.78;
+    ctx.beginPath();
+    ctx.moveTo(0, py);
+    ctx.lineTo(-vw, py - len * 0.09);
+    ctx.moveTo(0, py);
+    ctx.lineTo(vw, py - len * 0.09);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// 8. Summer Hazakura (叶樱 — Lush Deep-Jade Cherry Leaf Cluster 1024x1024)
+export function createSummerCherryLeafTexture(seed = 801) {
+  const size = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rng = createRng(seed);
+  const cx = size * 0.5;
+  const cy = size * 0.52;
+
+  const tones = [
+    { base: '#244723', mid: '#3b6d31', tip: '#649844', vein: 'rgba(155, 202, 118, 0.42)' },
+    { base: '#2c5429', mid: '#487d39', tip: '#7cb04f', vein: 'rgba(176, 218, 134, 0.45)' },
+    { base: '#1d3a1d', mid: '#2f5928', tip: '#50803a', vein: 'rgba(134, 180, 102, 0.38)' },
+  ];
+
+  // Woody twigs
+  ctx.strokeStyle = '#47362e';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 6.5;
+  ctx.beginPath();
+  ctx.moveTo(cx, size * 0.90);
+  ctx.quadraticCurveTo(cx + 16, cy + 75, cx - 10, cy - 110);
+  ctx.stroke();
+
+  const sprayLobes = [
+    { ox: -165, oy: -115 },
+    { ox: 170, oy: -105 },
+    { ox: -195, oy: 70 },
+    { ox: 185, oy: 75 },
+    { ox: 0, oy: -200 },
+    { ox: 0, oy: 35 },
+  ];
+
+  for (let layer = 0; layer < 3; layer++) {
+    const count = layer === 0 ? 32 : layer === 1 ? 28 : 20;
+    for (let i = 0; i < count; i++) {
+      const lobe = sprayLobes[i % sprayLobes.length];
+      const a = rng() * Math.PI * 2;
+      const dist = rng() * (145 - layer * 18);
+      const lx = cx + lobe.ox * (1 - layer * 0.14) + Math.cos(a) * dist;
+      const ly = cy + lobe.oy * (1 - layer * 0.14) + Math.sin(a) * dist * 0.9;
+      const len = 105 + rng() * 58;
+      const la = Math.atan2(ly - (cy + 130), lx - cx) + Math.PI * 0.5 + (rng() - 0.5) * 1.1;
+      const tone = layer === 0 ? tones[2] : tones[Math.floor(rng() * tones.length)];
+      drawCherryLeaf(ctx, lx, ly, len, la, tone);
+    }
+  }
+
+  return finalizeBotanicalTexture(canvas, 8);
+}
+
+// 9. Autumn Cherry Foliage (秋樱红黄叶 1024x1024)
+export function createAutumnCherryLeafTexture(seed = 802) {
+  const size = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rng = createRng(seed);
+  const cx = size * 0.5;
+  const cy = size * 0.52;
+
+  const tones = [
+    { base: '#9d381e', mid: '#d15a24', tip: '#ee9a36', vein: 'rgba(255, 212, 132, 0.44)' },
+    { base: '#b85a1c', mid: '#e2882c', tip: '#f5be4e', vein: 'rgba(255, 232, 162, 0.45)' },
+    { base: '#7c241b', mid: '#b23322', tip: '#dc632a', vein: 'rgba(246, 178, 118, 0.42)' },
+    { base: '#8e6224', mid: '#c69334', tip: '#e9c255', vein: 'rgba(255, 236, 172, 0.44)' },
+  ];
+
+  ctx.strokeStyle = '#4a352c';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 6.5;
+  ctx.beginPath();
+  ctx.moveTo(cx, size * 0.90);
+  ctx.quadraticCurveTo(cx - 12, cy + 75, cx + 10, cy - 115);
+  ctx.stroke();
+
+  const sprayLobes = [
+    { ox: -165, oy: -115 },
+    { ox: 170, oy: -105 },
+    { ox: -195, oy: 75 },
+    { ox: 185, oy: 75 },
+    { ox: 0, oy: -200 },
+    { ox: 0, oy: 35 },
+  ];
+
+  for (let layer = 0; layer < 3; layer++) {
+    const count = layer === 0 ? 28 : layer === 1 ? 26 : 18;
+    for (let i = 0; i < count; i++) {
+      const lobe = sprayLobes[i % sprayLobes.length];
+      const a = rng() * Math.PI * 2;
+      const dist = rng() * (145 - layer * 18);
+      const lx = cx + lobe.ox * (1 - layer * 0.14) + Math.cos(a) * dist;
+      const ly = cy + lobe.oy * (1 - layer * 0.14) + Math.sin(a) * dist * 0.9;
+      const len = 102 + rng() * 54;
+      const la = Math.atan2(ly - (cy + 130), lx - cx) + Math.PI * 0.5 + (rng() - 0.5) * 1.15;
+      const tone = layer === 0 ? tones[2] : tones[Math.floor(rng() * tones.length)];
+      drawCherryLeaf(ctx, lx, ly, len, la, tone);
+    }
+  }
+
+  return finalizeBotanicalTexture(canvas, 8);
+}
+
+// 10. Kyoto Autumn Red Maple Sprig (丹枫红叶 1024x1024)
+export function createAutumnMapleSprigTexture(seed = 803) {
+  const size = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rng = createRng(seed);
+  const cx = size * 0.5;
+  const cy = size * 0.52;
+
+  const tones = [
+    { base: '#7d1514', mid: '#c4271c', tip: '#ea5d26', vein: 'rgba(255, 198, 128, 0.45)' },
+    { base: '#9e2116', mid: '#dc3d1e', tip: '#f38a2e', vein: 'rgba(255, 214, 140, 0.46)' },
+    { base: '#6a1214', mid: '#a71d1a', tip: '#d44422', vein: 'rgba(244, 168, 114, 0.40)' },
+    { base: '#b54c18', mid: '#e27d24', tip: '#f6ba42', vein: 'rgba(255, 232, 158, 0.48)' },
+  ];
+
+  ctx.strokeStyle = '#48352a';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(cx, size * 0.90);
+  ctx.quadraticCurveTo(cx - 24, cy + 75, cx + 10, cy - 160);
+  ctx.stroke();
+
+  const placements = [
+    { x: cx - 220, y: cy + 50, r: 122, a: -1.1 },
+    { x: cx + 225, y: cy + 55, r: 120, a: 1.15 },
+    { x: cx - 245, y: cy - 90, r: 126, a: -0.78 },
+    { x: cx + 245, y: cy - 85, r: 125, a: 0.82 },
+    { x: cx - 155, y: cy - 225, r: 120, a: -0.42 },
+    { x: cx + 165, y: cy - 220, r: 118, a: 0.48 },
+    { x: cx, y: cy - 275, r: 122, a: 0.05 },
+    { x: cx - 105, y: cy + 175, r: 112, a: -1.45 },
+    { x: cx + 110, y: cy + 170, r: 112, a: 1.4 },
+    { x: cx - 135, y: cy + 25, r: 132, a: -0.68 },
+    { x: cx + 140, y: cy + 20, r: 132, a: 0.65 },
+    { x: cx - 120, y: cy - 115, r: 136, a: -0.35 },
+    { x: cx + 120, y: cy - 110, r: 134, a: 0.36 },
+    { x: cx, y: cy - 145, r: 138, a: -0.08 },
+    { x: cx - 35, y: cy + 75, r: 128, a: -0.25 },
+    { x: cx + 52, y: cy + 70, r: 126, a: 0.28 },
+    { x: cx, y: cy - 15, r: 142, a: 0.08 },
+  ];
+
+  placements.forEach((p, idx) => {
+    const tone = idx < 7 ? tones[2] : tones[idx % tones.length];
+    drawJapaneseMapleLeaf(
+      ctx,
+      p.x + (rng() - 0.5) * 20,
+      p.y + (rng() - 0.5) * 20,
+      p.r * (0.92 + rng() * 0.16),
+      p.a + (rng() - 0.5) * 0.35,
+      tone,
+      rng
+    );
+  });
+
+  return finalizeBotanicalTexture(canvas, 8);
+}
+
+// 11. Single Detailed Autumn Crimson-Gold Falling Maple Leaf Texture (512x512)
+export function createFallingMapleLeafTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rng = createRng(804);
+
+  drawJapaneseMapleLeaf(
+    ctx,
+    size * 0.5,
+    size * 0.62,
+    size * 0.42,
+    0,
+    { base: '#9e1c16', mid: '#dc441e', tip: '#f49a34', vein: 'rgba(255, 224, 152, 0.55)' },
+    rng
+  );
+
+  return finalizeBotanicalTexture(canvas, 4);
+}
+
+// 12. Winter Snow-Crowned Cherry Twigs & Frost Blossoms (冬枝积雪 1024x1024)
+export function createWinterSnowTwigTexture(seed = 805) {
+  const size = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rng = createRng(seed);
+  const cx = size * 0.5;
+  const cy = size * 0.55;
+
+  // Fine dark winter branching twigs (水墨寒枝)
+  ctx.lineCap = 'round';
+  const twigs = [];
+  for (let i = 0; i < 14; i++) {
+    const a = -Math.PI * 0.92 + (i / 13) * Math.PI * 0.84 + (rng() - 0.5) * 0.14;
+    const len = 210 + rng() * 210;
+    const sx = cx + (rng() - 0.5) * 55;
+    const sy = cy + 120 + (rng() - 0.5) * 40;
+    const ex = sx + Math.cos(a) * len;
+    const ey = sy + Math.sin(a) * len * 0.92;
+    const mx = (sx + ex) * 0.5 + (rng() - 0.5) * 45;
+    const my = (sy + ey) * 0.5 - 24;
+
+    ctx.strokeStyle = '#382f2d';
+    ctx.lineWidth = 4.2 + rng() * 3.0;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(mx, my, ex, ey);
+    ctx.stroke();
+
+    // Fine fork sub-twigs
+    const fa = a + (rng() > 0.5 ? 1 : -1) * (0.35 + rng() * 0.35);
+    const fx = mx + Math.cos(fa) * (len * 0.45);
+    const fy = my + Math.sin(fa) * (len * 0.45);
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(mx, my);
+    ctx.lineTo(fx, fy);
+    ctx.stroke();
+
+    twigs.push({ x: mx, y: my }, { x: ex, y: ey }, { x: fx, y: fy });
+  }
+
+  // Soft pillowy snow clumps clinging along the tops of the winter twigs
+  for (const pt of twigs) {
+    const puffCount = 3 + Math.floor(rng() * 3);
+    for (let k = 0; k < puffCount; k++) {
+      const px = pt.x + (rng() - 0.5) * 68;
+      const py = pt.y - 6 + (rng() - 0.5) * 40;
+      const rx = 28 + rng() * 34;
+      const ry = 18 + rng() * 22;
+
+      const sg = ctx.createRadialGradient(px - rx * 0.15, py - ry * 0.25, rx * 0.1, px, py, rx);
+      sg.addColorStop(0.0, 'rgba(255, 255, 255, 0.98)');
+      sg.addColorStop(0.62, 'rgba(236, 244, 252, 0.94)');
+      sg.addColorStop(0.88, 'rgba(202, 218, 236, 0.82)');
+      sg.addColorStop(1.0, 'rgba(186, 206, 228, 0.0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.ellipse(px, py, rx, ry, (rng() - 0.5) * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  return finalizeBotanicalTexture(canvas, 8);
+}
+
+// 13. Winter Snow-Capped Black Pine Needle Rosettes (雪松针团 1024x1024)
+export function createWinterPineNeedleTexture(seed = 806) {
+  const size = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rng = createRng(seed);
+  const cx = size * 0.5;
+  const cy = size * 0.55;
+
+  const rosetteCenters = [
+    { x: cx, y: cy, r: 175 },
+    { x: cx - 195, y: cy + 35, r: 155 },
+    { x: cx + 195, y: cy + 25, r: 155 },
+    { x: cx - 125, y: cy - 130, r: 150 },
+    { x: cx + 135, y: cy - 125, r: 152 },
+    { x: cx, y: cy - 210, r: 140 },
+    { x: cx - 255, y: cy - 80, r: 130 },
+    { x: cx + 255, y: cy - 75, r: 130 },
+    { x: cx - 95, y: cy + 160, r: 135 },
+    { x: cx + 105, y: cy + 155, r: 135 },
+  ];
+
+  // Deep cool-winter pine needles
+  for (let layer = 0; layer < 2; layer++) {
+    for (const rc of rosetteCenters) {
+      const count = layer === 0 ? 100 : 80;
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.14;
+        const len = rc.r * (0.58 + rng() * 0.45);
+        const sx = rc.x + Math.cos(angle) * 6;
+        const sy = rc.y + Math.sin(angle) * 6;
+        const ex = rc.x + Math.cos(angle) * len;
+        const ey = rc.y + Math.sin(angle) * len;
+
+        const g = ctx.createLinearGradient(sx, sy, ex, ey);
+        g.addColorStop(0, layer === 0 ? '#182b20' : '#24412e');
+        g.addColorStop(0.7, layer === 0 ? '#264230' : '#3d6346');
+        g.addColorStop(1, layer === 0 ? '#3a5c44' : '#73937d');
+
+        ctx.strokeStyle = g;
+        ctx.lineWidth = layer === 0 ? 4.4 : 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Fresh pillows of soft white snow resting atop the pine needle rosettes
+  for (const rc of rosetteCenters) {
+    for (let k = 0; k < 4; k++) {
+      const px = rc.x + (rng() - 0.5) * 90;
+      const py = rc.y - 12 + (rng() - 0.5) * 75;
+      const rx = 44 + rng() * 44;
+      const ry = 32 + rng() * 30;
+      const sg = ctx.createRadialGradient(px - 8, py - 8, 4, px, py, rx);
+      sg.addColorStop(0.0, 'rgba(255, 255, 255, 0.96)');
+      sg.addColorStop(0.65, 'rgba(234, 243, 252, 0.88)');
+      sg.addColorStop(1.0, 'rgba(205, 222, 240, 0.0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.ellipse(px, py, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  return finalizeBotanicalTexture(canvas, 8);
+}
+
+// 14. Soft Fluffy Summer/Autumn/Winter Snowflake & Pollen Sprite (128x128)
+export function createSnowflakeTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+
+  // Soft radiant crystal bokeh core + subtle 6-branch snow star
+  const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, size * 0.46);
+  g.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  g.addColorStop(0.38, 'rgba(242, 248, 255, 0.86)');
+  g.addColorStop(0.72, 'rgba(218, 234, 252, 0.28)');
+  g.addColorStop(1.0, 'rgba(218, 234, 252, 0.0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.46, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const ex = cx + Math.cos(a) * size * 0.34;
+    const ey = cy + Math.sin(a) * size * 0.34;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
