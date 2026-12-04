@@ -21,6 +21,7 @@ import { buildSakuraPetalSystem } from './scene/petals.js';
 import { buildAtmosphere } from './scene/atmosphere.js';
 import { buildVolumetricClouds } from './scene/clouds.js';
 import { buildWeatherSystem } from './scene/weather.js';
+import { buildGardenCharacters } from './characters/gardenCharacters.js';
 import { GardenAmbientAudio } from './audio/ambientAudio.js';
 
 // =========================================================================
@@ -133,6 +134,9 @@ scene.add(petals.group);
 
 const weatherFx = buildWeatherSystem(pixelRatio);
 scene.add(weatherFx.group);
+
+const gardenBears = buildGardenCharacters();
+scene.add(gardenBears.group);
 
 const audio = new GardenAmbientAudio();
 
@@ -327,6 +331,7 @@ function applyEnvState(st) {
   }
 
   petals.petalMat.emissiveIntensity = st.moonOpacity > 0.4 ? 0.24 : 0.14;
+  gardenBears.updateLighting(sunLight.position, st.sunColor, st.hemiSky, st.fogColor, st.fogDensity);
   renderer.toneMappingExposure = st.exposure;
 }
 
@@ -459,22 +464,122 @@ controls.addEventListener('end', () => {
   userInteracting = false;
 });
 
-// Top Action Buttons: Atmosphere Tune Panel, Audio, Fullscreen
+// Top Action Buttons: Yier & Bubu Panel, Atmosphere Tune Panel, Audio, Fullscreen
+const btnBears = document.getElementById('btn-bears');
+const bearsPanel = document.getElementById('bears-panel');
+const toggleBears = document.getElementById('toggle-bears');
+const bearsControlsBody = document.getElementById('bears-controls-body');
+const btnFocusBears = document.getElementById('btn-focus-bears');
+const toggleBearAcc = document.getElementById('toggle-bear-acc');
+const spotButtons = Array.from(document.querySelectorAll('.spot-buttons .mini-btn'));
+const poseButtons = Array.from(document.querySelectorAll('.pose-buttons .mini-btn'));
+const petToastEl = document.getElementById('pet-toast');
+let petToastTimer = null;
+
+function showPetToast(text) {
+  if (!petToastEl) return;
+  petToastEl.textContent = text;
+  petToastEl.classList.add('is-visible');
+  clearTimeout(petToastTimer);
+  petToastTimer = setTimeout(() => {
+    petToastEl.classList.remove('is-visible');
+  }, 2100);
+}
+
+function flyToCoords(posArr, targetArr, duration = 1.35) {
+  setActiveGroupButton(viewButtons, 'view', null);
+  camAnim = {
+    startPos: camera.position.clone(),
+    endPos: new THREE.Vector3(...posArr),
+    startTarget: controls.target.clone(),
+    endTarget: new THREE.Vector3(...targetArr),
+    elapsed: 0,
+    duration,
+  };
+}
+
+function syncBearsVisibilityUI(isOn) {
+  toggleBears.checked = isOn;
+  btnBears.classList.toggle('is-bears-on', isOn);
+  bearsControlsBody.classList.toggle('is-disabled', !isOn);
+}
+
+function selectBearSpot(spotId, glideCamera = true) {
+  if (!gardenBears.visible) {
+    gardenBears.setVisible(true);
+    syncBearsVisibilityUI(true);
+  }
+  const sp = gardenBears.applySpot(spotId, true);
+  if (!sp) return;
+  setActiveGroupButton(spotButtons, 'spot', spotId);
+  setActiveGroupButton(poseButtons, 'pose', sp.defaultPose);
+  if (glideCamera) {
+    flyToCoords(sp.camPos, sp.camTarget, 1.35);
+  }
+  showPetToast(`一二布布来到了 · ${sp.desc}`);
+}
+
 const btnTune = document.getElementById('btn-tune');
 const tunePanel = document.getElementById('tune-panel');
 const btnSound = document.getElementById('btn-sound');
 const btnFullscreen = document.getElementById('btn-fullscreen');
 
+btnBears.addEventListener('click', () => {
+  const open = bearsPanel.hidden;
+  bearsPanel.hidden = !open;
+  btnBears.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open && !tunePanel.hidden) {
+    tunePanel.hidden = true;
+    btnTune.setAttribute('aria-expanded', 'false');
+  }
+});
+
 btnTune.addEventListener('click', () => {
   const open = tunePanel.hidden;
   tunePanel.hidden = !open;
   btnTune.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open && !bearsPanel.hidden) {
+    bearsPanel.hidden = true;
+    btnBears.setAttribute('aria-expanded', 'false');
+  }
+});
+
+toggleBears.addEventListener('change', () => {
+  const on = toggleBears.checked;
+  gardenBears.setVisible(on);
+  syncBearsVisibilityUI(on);
+  showPetToast(on ? '一二布布回到了庭院' : '已暂时隐藏一二布布');
+});
+
+btnFocusBears.addEventListener('click', () => {
+  const sp = gardenBears.spots[gardenBears.currentSpotId];
+  if (sp) flyToCoords(sp.camPos, sp.camTarget, 1.25);
+});
+
+spotButtons.forEach((btn) => {
+  btn.addEventListener('click', () => selectBearSpot(btn.dataset.spot, true));
+});
+
+poseButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const pose = btn.dataset.pose;
+    gardenBears.setPose(pose);
+    setActiveGroupButton(poseButtons, 'pose', pose);
+  });
+});
+
+toggleBearAcc.addEventListener('change', () => {
+  gardenBears.setAccessories(toggleBearAcc.checked);
 });
 
 document.addEventListener('pointerdown', (e) => {
   if (!tunePanel.hidden && !tunePanel.contains(e.target) && !btnTune.contains(e.target)) {
     tunePanel.hidden = true;
     btnTune.setAttribute('aria-expanded', 'false');
+  }
+  if (!bearsPanel.hidden && !bearsPanel.contains(e.target) && !btnBears.contains(e.target)) {
+    bearsPanel.hidden = true;
+    btnBears.setAttribute('aria-expanded', 'false');
   }
 });
 
@@ -548,12 +653,32 @@ toggleDrift.addEventListener('change', () => {
   gentleDriftEnabled = toggleDrift.checked;
 });
 
-// Interactive Water Ripple Clicking
+// Interactive Bear Gaze, Petting & Water Ripple Clicking
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
 const waterPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WATER_Y);
 const hitPoint = new THREE.Vector3();
 let downPos = { x: 0, y: 0 };
+
+const BEAR_PET_LINES = {
+  yier: ['轻摸了一二软乎乎的小脑袋', '一二开心地晃了晃黑耳朵', '一二脸颊红扑扑地笑啦'],
+  bubu: ['轻摸了布布毛茸茸的小脑袋', '布布温柔地弯起了眼睛', '布布的小尾巴开心地摇呀摇'],
+};
+
+canvas.addEventListener('pointermove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  gardenBears.setPointer(pointerNDC.x, pointerNDC.y);
+
+  if (gardenBears.visible) {
+    raycaster.setFromCamera(pointerNDC, camera);
+    const hitBear = gardenBears.checkHit(raycaster);
+    canvas.classList.toggle('is-pettable', Boolean(hitBear));
+  } else {
+    canvas.classList.remove('is-pettable');
+  }
+});
 
 canvas.addEventListener('pointerdown', (e) => {
   downPos = { x: e.clientX, y: e.clientY };
@@ -568,6 +693,16 @@ canvas.addEventListener('pointerup', (e) => {
   pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
   raycaster.setFromCamera(pointerNDC, camera);
+
+  // First check if user tapped Yier or Bubu directly to pet them!
+  const hitBear = gardenBears.checkHit(raycaster);
+  if (hitBear) {
+    gardenBears.pet(hitBear, audio.enabled);
+    const lines = BEAR_PET_LINES[hitBear];
+    showPetToast(lines[Math.floor(Math.random() * lines.length)]);
+    return;
+  }
+
   const hits = raycaster.intersectObject(water.mesh, false);
   if (hits.length > 0) {
     const pt = hits[0].point;
@@ -675,6 +810,7 @@ function animate(nowMs) {
   petals.update(dt, elapsed, effectiveWind, userPetalDensity);
   weatherFx.update(elapsed, effectiveWind, curEnv.rainStrength, curEnv.snowStrength, curEnv.precipTint);
   atmosphere.update(elapsed, curEnv.mistColor, curEnv.mistOpacity);
+  gardenBears.update(dt);
 
   // Real-time planar water reflection pass (includes 3D clouds, snow roofs, crimson maples!)
   water.updateReflection(scene, camera);

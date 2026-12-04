@@ -108,6 +108,8 @@ export const LANDMARKS = {
   lanternLeft: { x: -3.55, z: 1.85 },
   lanternRight: { x: 3.55, z: -2.65 },
   shishiOdoshi: { x: 2.95, z: -4.15 },
+  bearLawn: { x: 6.0, z: 4.95, padY: 1.02 },
+  bearCreek: { x: 3.85, z: 2.35, padY: 0.78 },
 };
 
 // Analytical garden terrain elevation Y(x, z)
@@ -164,6 +166,18 @@ export function getTerrainHeight(x, z) {
   const abutMask = Math.min(1, leftAbut + rightAbut);
   h = h * (1 - abutMask * 0.82) + 0.72 * (abutMask * 0.82);
 
+  // Gently level the wide sunlit open lawn clearing for Yier & Bubu's picnic spot
+  const lawn = LANDMARKS.bearLawn;
+  const lawnDist = Math.hypot(x - lawn.x, z - lawn.z);
+  const lawnMask = 1 - smoothstep(1.35, 3.0, lawnDist);
+  h = h * (1 - lawnMask) + lawn.padY * lawnMask;
+
+  // Gently level a clean cozy creekside clearing just downstream of the bridge
+  const crk = LANDMARKS.bearCreek;
+  const crkDist = Math.hypot(x - crk.x, z - crk.z);
+  const crkMask = 1 - smoothstep(0.65, 1.65, crkDist);
+  h = h * (1 - crkMask) + crk.padY * crkMask;
+
   return h;
 }
 
@@ -202,6 +216,10 @@ export function isClearedForStructure(x, z, margin = 0.45) {
   const plx = (x - pav.x) * pc - (z - pav.z) * ps;
   const plz = (x - pav.x) * ps + (z - pav.z) * pc;
   if (Math.abs(plx) < pav.halfW + margin && Math.abs(plz) < pav.halfD + margin) return true;
+
+  // Keep open lawn picnic spot & creekside viewing clearing free of tall grass blades clipping characters
+  if (Math.hypot(x - LANDMARKS.bearLawn.x, z - LANDMARKS.bearLawn.z) < 1.75) return true;
+  if (Math.hypot(x - LANDMARKS.bearCreek.x, z - LANDMARKS.bearCreek.z) < 0.92) return true;
 
   // Stepping stones
   for (let i = 0; i < STEPPING_STONES.length; i++) {
