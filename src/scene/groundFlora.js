@@ -1,0 +1,391 @@
+import * as THREE from 'three';
+import {
+  WATER_Y,
+  createRng,
+  getCreekCenterX,
+  getCreekHalfWidth,
+  getCreekSignedDist,
+  getTerrainHeight,
+  isClearedForStructure,
+} from './layout.js';
+import { createFernFrondTexture, createLilyPadTexture } from '../textures/botanicalTextures.js';
+import { applyBotanicalShader } from '../shaders/foliageShader.js';
+
+// Build an organic 3-blade curved grass tuft geometry (gracefully arching tapered blades, NOT flat V-wedges!)
+function createGrassTuftGeometry() {
+  const verts = [];
+  const normals = [];
+  const uvs = [];
+  const colors = [];
+  const indices = [];
+
+  const cBase = new THREE.Color('#3e5529');
+  const cMid = new THREE.Color('#6a873d');
+  const cTip = new THREE.Color('#a4b85e');
+  const tmp = new THREE.Color();
+
+  const blades = [
+    { angle: 0.0, lean: 0.14, h: 0.32, w: 0.021, ox: 0.0, oz: 0.0 },
+    { angle: 2.15, lean: 0.17, h: 0.27, w: 0.018, ox: 0.024, oz: 0.015 },
+    { angle: 4.35, lean: 0.15, h: 0.24, w: 0.017, ox: -0.020, oz: 0.018 },
+  ];
+
+  const segs = 4;
+  let vOffset = 0;
+
+  for (const b of blades) {
+    const ca = Math.cos(b.angle);
+    const sa = Math.sin(b.angle);
+
+    for (let s = 0; s <= segs; s++) {
+      const t = s / segs;
+      const halfW = b.w * (1 - t * 0.92);
+      const y = b.h * (t - 0.14 * t * t * t);
+      const bend = b.lean * t * t;
+
+      // Blade faces outward along (ca, sa), width runs perpendicular (-sa, ca)
+      const cx = b.ox + ca * bend;
+      const cz = b.oz + sa * bend;
+
+      tmp.copy(cBase).lerp(cMid, Math.min(1, t * 1.4)).lerp(cTip, Math.max(0, (t - 0.45) * 1.8));
+
+      for (const side of [-1, 1]) {
+        const px = cx - sa * halfW * side;
+        const pz = cz + ca * halfW * side;
+        verts.push(px, y, pz);
+        normals.push(ca * 0.45, 0.82, sa * 0.45);
+        uvs.push(side < 0 ? 0 : 1, t);
+        colors.push(tmp.r, tmp.g, tmp.b);
+      }
+    }
+
+    for (let s = 0; s < segs; s++) {
+      const a = vOffset + s * 2;
+      const bIdx = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices.push(a, bIdx, c, bIdx, d, c);
+    }
+    vOffset += (segs + 1) * 2;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  return geo;
+}
+
+// Build a gracefully arching Japanese fern rosette (7 curved pinnate fronds radiating from center)
+function createFernRosetteGeometry() {
+  const verts = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+  let vOffset = 0;
+
+  const frondCount = 7;
+  const segsY = 5;
+  for (let f = 0; f < frondCount; f++) {
+    const yaw = (f / frondCount) * Math.PI * 2 + (f % 2) * 0.18;
+    const len = 0.56 + (f % 3) * 0.08;
+    const width = 0.28;
+    const archH = 0.24 + (f % 2) * 0.06;
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+
+    for (let s = 0; s <= segsY; s++) {
+      const t = s / segsY; // 0 = base, 1 = tip
+      const r = t * len;
+      const y = Math.sin(t * Math.PI * 0.85) * archH + 0.02;
+      const cx = cy * r;
+      const cz = sy * r;
+
+      for (const side of [-1, 1]) {
+        const px = cx - sy * (width * 0.5) * side;
+        const pz = cz + cy * (width * 0.5) * side;
+        verts.push(px, y, pz);
+        normals.push(cy * 0.2, 0.96, sy * 0.2);
+        uvs.push(side < 0 ? 0 : 1, 1 - t); // texture base is at bottom (v=0) or top
+      }
+    }
+    for (let s = 0; s < segsY; s++) {
+      const a = vOffset + s * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices.push(a, b, c, b, d, c);
+    }
+    vOffset += (segsY + 1) * 2;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
+}
+
+// Sculpt a multi-layered 3D blooming water lily (睡莲: 3 tiers of curved petals + golden stamen crown)
+function createWaterLilyFlowerMesh(isPink = true) {
+  const group = new THREE.Group();
+  const petalShape = new THREE.Shape();
+  petalShape.moveTo(0, 0);
+  petalShape.bezierCurveTo(-0.042, 0.04, -0.045, 0.12, 0, 0.165);
+  petalShape.bezierCurveTo(0.045, 0.12, 0.042, 0.04, 0, 0);
+
+  const petalGeo = new THREE.ShapeGeometry(petalShape, 5);
+  // Subtle concave curl along each water-lily petal
+  const pos = petalGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    pos.setZ(i, -(y * y) * 1.15 - (x * x) * 3.5);
+  }
+  petalGeo.computeVertexNormals();
+
+  const outerMat = new THREE.MeshStandardMaterial({
+    color: isPink ? '#f7cad8' : '#f9f7f2',
+    roughness: 0.45,
+    side: THREE.DoubleSide,
+  });
+  const innerMat = new THREE.MeshStandardMaterial({
+    color: isPink ? '#ffe9f0' : '#ffffff',
+    roughness: 0.38,
+    side: THREE.DoubleSide,
+  });
+
+  const tiers = [
+    { count: 9, tilt: 1.24, scale: 1.0, mat: outerMat, y: 0.01 },
+    { count: 8, tilt: 0.88, scale: 0.86, mat: innerMat, y: 0.02 },
+    { count: 6, tilt: 0.52, scale: 0.68, mat: innerMat, y: 0.025 },
+  ];
+
+  for (const tier of tiers) {
+    for (let i = 0; i < tier.count; i++) {
+      const a = (i / tier.count) * Math.PI * 2 + tier.tilt * 0.5;
+      const pMesh = new THREE.Mesh(petalGeo, tier.mat);
+      pMesh.rotation.order = 'YXZ';
+      pMesh.rotation.y = a;
+      pMesh.rotation.x = tier.tilt;
+      pMesh.scale.setScalar(tier.scale);
+      pMesh.position.y = tier.y;
+      group.add(pMesh);
+    }
+  }
+
+  // Golden stamen heart
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(0.036, 10, 8),
+    new THREE.MeshStandardMaterial({ color: '#efb83c', roughness: 0.5 })
+  );
+  core.scale.set(1, 0.72, 1);
+  core.position.y = 0.038;
+  group.add(core);
+
+  return group;
+}
+
+export function buildGroundFlora(foliageUniforms) {
+  const root = new THREE.Group();
+  root.name = 'GroundFlora';
+  const rng = createRng(3030);
+
+  // =========================================================================
+  // 1. LUSH INSTANCED CURVED GRASS TUFTS (3,800 organic tufts with wind waves!)
+  // =========================================================================
+  const grassGeo = createGrassTuftGeometry();
+  const grassMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    roughness: 0.82,
+  });
+  applyBotanicalShader(grassMat, foliageUniforms, {
+    swayAmp: 0.075,
+    flutterAmp: 0.022,
+    swayFreq: 1.85,
+    sssMult: 0.75,
+    isGrass: true,
+    alphaBoost: 0.0,
+    keySuffix: 'grass_blades',
+  });
+
+  const grassPositions = [];
+  const maxAttempts = 15000;
+  const targetCount = 4400;
+
+  for (let i = 0; i < maxAttempts && grassPositions.length < targetCount; i++) {
+    const x = (rng() - 0.5) * 34;
+    const z = -20 + rng() * 32;
+    const creekDist = getCreekSignedDist(x, z);
+    if (creekDist < 0.25) continue;
+    if (isClearedForStructure(x, z, 0.35)) continue;
+
+    // Higher natural density along scenic creek banks, around trees & foreground lawns
+    const nearBankBonus = creekDist < 2.6 ? 0.88 : 0.45;
+    if (rng() > nearBankBonus) continue;
+
+    const y = getTerrainHeight(x, z);
+    if (y < WATER_Y + 0.12) continue;
+
+    grassPositions.push({
+      x,
+      y,
+      z,
+      scale: 0.65 + rng() * 0.95 + (creekDist < 1.8 ? 0.25 : 0),
+      rotY: rng() * Math.PI * 2,
+      tint: 0.84 + rng() * 0.30,
+    });
+  }
+
+  const grassInst = new THREE.InstancedMesh(grassGeo, grassMat, grassPositions.length);
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+
+  grassPositions.forEach((gp, idx) => {
+    dummy.position.set(gp.x, gp.y - 0.02, gp.z);
+    dummy.rotation.set((rng() - 0.5) * 0.14, gp.rotY, (rng() - 0.5) * 0.14);
+    dummy.scale.set(gp.scale, gp.scale * (0.85 + rng() * 0.35), gp.scale);
+    dummy.updateMatrix();
+    grassInst.setMatrixAt(idx, dummy.matrix);
+    col.setRGB(gp.tint * (0.94 + rng() * 0.1), gp.tint, gp.tint * (0.86 + rng() * 0.1));
+    grassInst.setColorAt(idx, col);
+  });
+  grassInst.instanceMatrix.needsUpdate = true;
+  grassInst.instanceColor.needsUpdate = true;
+  grassInst.receiveShadow = true;
+  root.add(grassInst);
+
+  // =========================================================================
+  // 2. FEATHERED JAPANESE FERN ROSETTES (蕨草丛 near damp stones & creek banks)
+  // =========================================================================
+  const fernTex = createFernFrondTexture();
+  const fernGeo = createFernRosetteGeometry();
+  const fernMat = new THREE.MeshStandardMaterial({
+    map: fernTex,
+    alphaTest: 0.32,
+    side: THREE.DoubleSide,
+    roughness: 0.76,
+  });
+  applyBotanicalShader(fernMat, foliageUniforms, {
+    swayAmp: 0.042,
+    flutterAmp: 0.016,
+    swayFreq: 1.45,
+    sssMult: 0.92,
+    isGrass: true,
+    alphaBoost: 0.15,
+    keySuffix: 'fern_frond',
+  });
+
+  const fernSpots = [];
+  for (let i = 0; i < 650 && fernSpots.length < 78; i++) {
+    const z = -15 + rng() * 23;
+    const side = rng() > 0.5 ? 1 : -1;
+    const cx = getCreekCenterX(z);
+    const hw = getCreekHalfWidth(z);
+    const x = cx + side * (hw + 0.35 + rng() * 2.8);
+    if (isClearedForStructure(x, z, 0.35)) continue;
+    const y = getTerrainHeight(x, z);
+    if (y < WATER_Y + 0.15) continue;
+    fernSpots.push({ x, y, z, scale: 0.72 + rng() * 0.65 });
+  }
+
+  const fernInst = new THREE.InstancedMesh(fernGeo, fernMat, fernSpots.length);
+  fernSpots.forEach((fp, idx) => {
+    dummy.position.set(fp.x, fp.y - 0.02, fp.z);
+    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+    dummy.scale.setScalar(fp.scale);
+    dummy.updateMatrix();
+    fernInst.setMatrixAt(idx, dummy.matrix);
+    const s = 0.85 + rng() * 0.28;
+    col.setRGB(s * 0.92, s, s * 0.90);
+    fernInst.setColorAt(idx, col);
+  });
+  fernInst.instanceMatrix.needsUpdate = true;
+  fernInst.instanceColor.needsUpdate = true;
+  fernInst.castShadow = true;
+  fernInst.receiveShadow = true;
+  root.add(fernInst);
+
+  // =========================================================================
+  // 3. FLOATING NOTCHED LILY PADS & SCULPTED 3D BLOOMING WATER LILIES (睡莲)
+  // =========================================================================
+  const lilyPadTex = createLilyPadTexture();
+  const padGeo = new THREE.PlaneGeometry(0.58, 0.58);
+  padGeo.rotateX(-Math.PI * 0.5);
+  const padMat = new THREE.MeshStandardMaterial({
+    map: lilyPadTex,
+    alphaTest: 0.35,
+    roughness: 0.42,
+    metalness: 0.04,
+  });
+
+  // Curated natural eddy clusters upstream & downstream of the bridge (visible in 溪桥, 观鱼, 樱下!)
+  const padClusters = [
+    { z: -2.4, side: -0.45, count: 6 },
+    { z: -4.2, side: 0.38, count: 6 },
+    { z: -6.8, side: -0.32, count: 5 },
+    { z: -9.8, side: 0.35, count: 4 },
+    { z: 3.1, side: 0.42, count: 6 },
+    { z: 5.4, side: -0.36, count: 5 },
+    { z: 7.8, side: 0.25, count: 4 },
+  ];
+
+  const floatingItems = [];
+  for (const cl of padClusters) {
+    for (let k = 0; k < cl.count; k++) {
+      const z = cl.z + (rng() - 0.5) * 1.85;
+      const cx = getCreekCenterX(z);
+      const hw = getCreekHalfWidth(z);
+      const x = cx + cl.side * hw * 0.65 + (rng() - 0.5) * 0.95;
+      // Ensure lily pad stays cleanly inside water channel
+      if (Math.abs(x - cx) > hw - 0.45) continue;
+
+      const pad = new THREE.Mesh(padGeo, padMat);
+      const sc = 0.68 + rng() * 0.62;
+      pad.scale.setScalar(sc);
+      pad.rotation.y = rng() * Math.PI * 2;
+      pad.position.set(x, WATER_Y + 0.015, z);
+      pad.receiveShadow = true;
+      root.add(pad);
+
+      let flower = null;
+      if (k === 0 || (k === 2 && rng() > 0.45)) {
+        flower = createWaterLilyFlowerMesh(rng() > 0.32);
+        flower.scale.setScalar(0.82 + rng() * 0.35);
+        flower.position.set(x + (rng() - 0.5) * 0.08, WATER_Y + 0.022, z + (rng() - 0.5) * 0.08);
+        flower.rotation.y = rng() * Math.PI * 2;
+        root.add(flower);
+      }
+
+      floatingItems.push({
+        pad,
+        flower,
+        baseX: x,
+        baseZ: z,
+        phase: rng() * Math.PI * 2,
+      });
+    }
+  }
+
+  function update(elapsed) {
+    for (const item of floatingItems) {
+      const bob = Math.sin(elapsed * 1.45 + item.phase) * 0.008;
+      const tiltX = Math.sin(elapsed * 1.15 + item.phase) * 0.04;
+      const tiltZ = Math.cos(elapsed * 1.3 + item.phase) * 0.04;
+      item.pad.position.y = WATER_Y + 0.015 + bob;
+      item.pad.rotation.x = tiltX;
+      item.pad.rotation.z = tiltZ;
+      if (item.flower) {
+        item.flower.position.y = WATER_Y + 0.022 + bob;
+        item.flower.rotation.x = tiltX * 0.8;
+        item.flower.rotation.z = tiltZ * 0.8;
+      }
+    }
+  }
+
+  return { group: root, update };
+}
