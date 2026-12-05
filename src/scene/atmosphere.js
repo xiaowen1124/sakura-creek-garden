@@ -176,7 +176,7 @@ export function buildAtmosphere(pixelRatio = 1) {
     uTime: { value: 0 },
   };
 
-  const skyGeo = new THREE.SphereGeometry(145, 32, 24);
+  const skyGeo = new THREE.SphereGeometry(235, 32, 24);
   const skyMat = new THREE.ShaderMaterial({
     vertexShader: skyVertexShader,
     fragmentShader: skyFragmentShader,
@@ -195,7 +195,7 @@ export function buildAtmosphere(pixelRatio = 1) {
   for (let i = 0; i < starCount; i++) {
     const theta = rng() * Math.PI * 2;
     const phi = Math.acos(0.18 + rng() * 0.82); // upper sky hemisphere above mountains
-    const r = 132;
+    const r = 215;
     starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
     starPos[i * 3 + 1] = r * Math.cos(phi);
     starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);

@@ -47,7 +47,7 @@ function createMossGroundTexture() {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(16, 16);
+  tex.repeat.set(28, 28);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   return tex;
@@ -57,9 +57,9 @@ export function buildTerrain(sharedUniforms, envUniforms) {
   const group = new THREE.Group();
   group.name = 'GardenTerrain';
 
-  // 1. Main Sculpted Garden Terrain Mesh (96m x 96m, 168x168 segments)
-  const size = 96;
-  const segs = 168;
+  // 1. Main Sculpted Garden Terrain Mesh (164m x 164m, 210x210 segments for expanded vista)
+  const size = 164;
+  const segs = 210;
   const geo = new THREE.PlaneGeometry(size, size, segs, segs);
   geo.rotateX(-Math.PI / 2);
 
@@ -275,12 +275,12 @@ export function buildTerrain(sharedUniforms, envUniforms) {
   pebbles.receiveShadow = true;
   group.add(pebbles);
 
-  // 4. Layered Distant Misty Mountain Ridges (远山) wrapping the horizon seamlessly
+  // 4. Layered Distant Misty Mountain Ridges (远山) wrapping the expanded horizon seamlessly
   const mountainGroup = new THREE.Group();
   const mountainRings = [
-    { radius: 58, height: 15, baseY: -1.5, color: '#789088', seed: 11 },
-    { radius: 84, height: 26, baseY: -2.0, color: '#8ea29b', seed: 29 },
-    { radius: 118, height: 39, baseY: -3.0, color: '#a5b5af', seed: 53 },
+    { radius: 84, height: 19, baseY: -1.5, color: '#789088', seed: 11 },
+    { radius: 120, height: 33, baseY: -2.0, color: '#8ea29b', seed: 29 },
+    { radius: 162, height: 48, baseY: -3.0, color: '#a5b5af', seed: 53 },
   ];
 
   const mountainMats = [];

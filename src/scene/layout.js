@@ -110,6 +110,8 @@ export const LANDMARKS = {
   shishiOdoshi: { x: 2.95, z: -4.15 },
   bearLawn: { x: 6.0, z: 4.95, padY: 1.02 },
   bearCreek: { x: 3.85, z: 2.35, padY: 0.78 },
+  vegGarden: { x: 24.5, z: -2.0, rotY: -0.22, halfW: 5.8, halfD: 4.6, padY: 2.35 },
+  playground: { x: -24.5, z: 3.5, rotY: 0.28, halfW: 7.2, halfD: 5.8, padY: 2.25 },
 };
 
 // Analytical garden terrain elevation Y(x, z)
@@ -122,21 +124,25 @@ export function getTerrainHeight(x, z) {
   const n1 = (fbm2D(x * 0.055 + 3.1, z * 0.055 - 1.7, 4) - 0.5) * 1.35;
   const n2 = (fbm2D(x * 0.16 - 5.2, z * 0.16 + 4.4, 3) - 0.5) * 0.28;
 
-  // Gentle amphitheater rise toward outer hills & rear valley
-  const rearRise = smoothstep(-6, -34, z) * 2.4;
-  const sideRise = smoothstep(8, 28, Math.abs(x)) * 1.9;
+  // Gentle amphitheater rise toward outer hills & rear valley (expanded softly for outer meadows!)
+  const rearRise = smoothstep(-8, -48, z) * 2.8;
+  const sideRise = smoothstep(9, 44, Math.abs(x)) * 2.15;
+  const outerRimRise = smoothstep(38, 76, Math.hypot(x, z)) * 3.8;
   const leftForegroundKnoll = Math.exp(-((x + 6.4) ** 2 / 18 + (z - 2.6) ** 2 / 16)) * 0.62;
   const farLeftHill = Math.exp(-((x + 15.5) ** 2 / 48 + (z + 18) ** 2 / 64)) * 3.1;
   const farRightHill = Math.exp(-((x - 16.0) ** 2 / 55 + (z + 17) ** 2 / 60)) * 2.8;
 
-  let bankHeight = 0.88 + n1 * 0.65 + n2 + rearRise * 0.55 + sideRise + leftForegroundKnoll + farLeftHill + farRightHill;
+  let bankHeight =
+    0.88 + n1 * 0.65 + n2 + rearRise * 0.55 + sideRise + outerRimRise + leftForegroundKnoll + farLeftHill + farRightHill;
 
-  // Smoothly carve the creek bed down to -0.95m at center
-  const bankBlend = smoothstep(hw * 0.58, hw + 1.85, dx);
+  // Smoothly carve the creek bed down to -0.95m at center, closing naturally into rolling hills behind the z=-24 rock gorge
+  const rawBankBlend = smoothstep(hw * 0.58, hw + 1.85, dx);
+  const farUpstreamClose = smoothstep(-24, -38, z);
+  const bankBlend = Math.min(1.0, rawBankBlend + farUpstreamClose);
   const bedDepth = -0.92 - 0.18 * smoothstep(-6, 8, z) + (noise2D(x * 0.6, z * 0.6) - 0.5) * 0.14;
 
   // Slightly raised upstream cascade shelf near z = -26 so water emerges organically from mossy boulders
-  const upstreamBedLift = smoothstep(-20, -32, z) * 0.62;
+  const upstreamBedLift = smoothstep(-18, -32, z) * 1.45;
 
   let h = (bedDepth + upstreamBedLift) * (1 - bankBlend) + bankHeight * bankBlend;
 
@@ -177,6 +183,26 @@ export function getTerrainHeight(x, z) {
   const crkDist = Math.hypot(x - crk.x, z - crk.z);
   const crkMask = 1 - smoothstep(0.65, 1.65, crkDist);
   h = h * (1 - crkMask) + crk.padY * crkMask;
+
+  // Flatten sunlit east hillside terrace for the distant Countryside Vegetable Garden (田园菜地)
+  const vg = LANDMARKS.vegGarden;
+  const vgCos = Math.cos(-vg.rotY);
+  const vgSin = Math.sin(-vg.rotY);
+  const vgx = (x - vg.x) * vgCos - (z - vg.z) * vgSin;
+  const vgz = (x - vg.x) * vgSin + (z - vg.z) * vgCos;
+  const vgDist = Math.max(Math.abs(vgx) - (vg.halfW + 0.8), Math.abs(vgz) - (vg.halfD + 0.8));
+  const vgMask = 1 - smoothstep(0.0, 3.8, vgDist);
+  h = h * (1 - vgMask) + vg.padY * vgMask;
+
+  // Flatten wide west open meadow terrace for the distant Woodland Park Playground (林间乐园)
+  const pg = LANDMARKS.playground;
+  const pgCos = Math.cos(-pg.rotY);
+  const pgSin = Math.sin(-pg.rotY);
+  const pgx = (x - pg.x) * pgCos - (z - pg.z) * pgSin;
+  const pgz = (x - pg.x) * pgSin + (z - pg.z) * pgCos;
+  const pgDist = Math.max(Math.abs(pgx) - (pg.halfW + 0.9), Math.abs(pgz) - (pg.halfD + 0.9));
+  const pgMask = 1 - smoothstep(0.0, 4.2, pgDist);
+  h = h * (1 - pgMask) + pg.padY * pgMask;
 
   return h;
 }
@@ -221,6 +247,19 @@ export function isClearedForStructure(x, z, margin = 0.45) {
   if (Math.hypot(x - LANDMARKS.bearLawn.x, z - LANDMARKS.bearLawn.z) < 1.75) return true;
   if (Math.hypot(x - LANDMARKS.bearCreek.x, z - LANDMARKS.bearCreek.z) < 0.92) return true;
 
+  // Keep distant Vegetable Garden & Playground footprints clear of wild meadow grass blades
+  const vg = LANDMARKS.vegGarden;
+  const vgc = Math.cos(-vg.rotY), vgs = Math.sin(-vg.rotY);
+  const vgx = (x - vg.x) * vgc - (z - vg.z) * vgs;
+  const vgz = (x - vg.x) * vgs + (z - vg.z) * vgc;
+  if (Math.abs(vgx) < vg.halfW + margin && Math.abs(vgz) < vg.halfD + margin) return true;
+
+  const pg = LANDMARKS.playground;
+  const pgc = Math.cos(-pg.rotY), pgs = Math.sin(-pg.rotY);
+  const pgx = (x - pg.x) * pgc - (z - pg.z) * pgs;
+  const pgz = (x - pg.x) * pgs + (z - pg.z) * pgc;
+  if (Math.abs(pgx) < pg.halfW + margin && Math.abs(pgz) < pg.halfD + margin) return true;
+
   // Stepping stones
   for (let i = 0; i < STEPPING_STONES.length; i++) {
     const s = STEPPING_STONES[i];
@@ -257,10 +296,20 @@ export const CAMERA_VIEWS = {
     pos: [-3.9, 3.25, -4.4],
     target: [2.45, 2.7, -11.4],
   },
+  vegGarden: {
+    label: '菜地',
+    pos: [27.8, 5.4, 8.6],
+    target: [24.2, 3.05, -1.8],
+  },
+  playground: {
+    label: '乐园',
+    pos: [-16.2, 6.6, 13.8],
+    target: [-24.5, 3.45, 3.5],
+  },
   overview: {
     label: '全庭',
-    pos: [-3.2, 7.6, 15.2],
-    target: [0.9, 1.8, -3.2],
+    pos: [0.0, 23.5, 49.5],
+    target: [0.0, 2.2, -1.5],
   },
 };
 
@@ -273,7 +322,7 @@ export const LIGHT_THEMES = {
     skyMid: '#9bc2ce',
     skyHorizon: '#dfe2d2',
     fogColor: '#c9d7ce',
-    fogDensity: 0.0145,
+    fogDensity: 0.0092,
     sunColor: '#fff3d6',
     sunIntensity: 2.35,
     sunPos: [18, 22, 13],
@@ -308,7 +357,7 @@ export const LIGHT_THEMES = {
     skyMid: '#b97e7f',
     skyHorizon: '#f0b688',
     fogColor: '#c99b84',
-    fogDensity: 0.0165,
+    fogDensity: 0.0108,
     sunColor: '#ffae66',
     sunIntensity: 2.15,
     sunPos: [-22, 9.5, -16],
@@ -343,7 +392,7 @@ export const LIGHT_THEMES = {
     skyMid: '#233252',
     skyHorizon: '#384c6b',
     fogColor: '#25344d',
-    fogDensity: 0.0175,
+    fogDensity: 0.0116,
     sunColor: '#a6c6f0',
     sunIntensity: 1.15,
     sunPos: [-14, 21, -18],

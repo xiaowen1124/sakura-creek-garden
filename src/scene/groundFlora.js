@@ -214,18 +214,18 @@ export function buildGroundFlora(foliageUniforms) {
   });
 
   const grassPositions = [];
-  const maxAttempts = 15000;
-  const targetCount = 4400;
+  const maxAttempts = 21000;
+  const targetCount = 5600;
 
   for (let i = 0; i < maxAttempts && grassPositions.length < targetCount; i++) {
-    const x = (rng() - 0.5) * 34;
-    const z = -20 + rng() * 32;
+    const x = (rng() - 0.5) * 68;
+    const z = -24 + rng() * 40;
     const creekDist = getCreekSignedDist(x, z);
     if (creekDist < 0.25) continue;
     if (isClearedForStructure(x, z, 0.35)) continue;
 
     // Higher natural density along scenic creek banks, around trees & foreground lawns
-    const nearBankBonus = creekDist < 2.6 ? 0.88 : 0.45;
+    const nearBankBonus = creekDist < 2.6 ? 0.88 : Math.abs(x) < 16 ? 0.48 : 0.24;
     if (rng() > nearBankBonus) continue;
 
     const y = getTerrainHeight(x, z);

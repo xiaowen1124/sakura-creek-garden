@@ -8,6 +8,7 @@ import {
   SEASON_PRESETS,
   WATER_Y,
   WEATHER_PRESETS,
+  getTerrainHeight,
 } from './scene/layout.js';
 import { createFoliageUniforms } from './shaders/foliageShader.js';
 import { buildTerrain } from './scene/terrain.js';
@@ -23,6 +24,8 @@ import { buildVolumetricClouds } from './scene/clouds.js';
 import { buildWeatherSystem } from './scene/weather.js';
 import { buildGardenCharacters } from './characters/gardenCharacters.js';
 import { buildGardenWildlife } from './scene/wildlife.js';
+import { buildVegetableGarden } from './scene/vegetableGarden.js';
+import { buildWoodlandPlayground } from './scene/playground.js';
 import { GardenAmbientAudio } from './audio/ambientAudio.js';
 
 // =========================================================================
@@ -48,7 +51,7 @@ const scene = new THREE.Scene();
 const fog = new THREE.FogExp2('#cfd8cb', 0.0155);
 scene.fog = fog;
 
-const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.15, 220);
+const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.15, 340);
 camera.position.set(...CAMERA_VIEWS.bridge.pos);
 
 const controls = new OrbitControls(camera, canvas);
@@ -56,9 +59,9 @@ controls.target.set(...CAMERA_VIEWS.bridge.target);
 controls.enableDamping = true;
 controls.dampingFactor = 0.055;
 controls.maxPolarAngle = Math.PI * 0.475;
-controls.minPolarAngle = 0.16;
+controls.minPolarAngle = 0.14;
 controls.minDistance = 1.4;
-controls.maxDistance = 26.5;
+controls.maxDistance = 68.0;
 controls.panSpeed = 0.65;
 controls.rotateSpeed = 0.62;
 controls.zoomSpeed = 0.85;
@@ -75,8 +78,8 @@ sunLight.position.set(18, 22, 13);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.camera.near = 2;
-sunLight.shadow.camera.far = 68;
-const dShadow = 21;
+sunLight.shadow.camera.far = 118;
+const dShadow = 44;
 sunLight.shadow.camera.left = -dShadow;
 sunLight.shadow.camera.right = dShadow;
 sunLight.shadow.camera.top = dShadow;
@@ -147,6 +150,12 @@ const wildlife = buildGardenWildlife({
   bloomShrubs: trees.bloomShrubs,
 });
 scene.add(wildlife.group);
+
+const vegGarden = buildVegetableGarden(envUniforms);
+scene.add(vegGarden.group);
+
+const playground = buildWoodlandPlayground(envUniforms);
+scene.add(playground.group);
 
 const audio = new GardenAmbientAudio();
 
@@ -447,6 +456,7 @@ function setSeasonMode(seasonId) {
   // Swap seasonal botanical canopy textures & falling/floating/resting leaf systems
   trees.setSeason(seasonId);
   petals.setSeason(seasonId);
+  vegGarden.setSeason(seasonId);
 
   // Thoughtful weather pairing: entering Winter gently invites snowfall; leaving snowy Winter returns to clear sky
   if (seasonId === 'winter' && activeWeatherId === 'clear') {
@@ -730,11 +740,11 @@ canvas.addEventListener('pointerup', (e) => {
   }
 });
 
-// Keyboard accessibility: Arrow keys orbit, +/- zoom, 1-6 camera presets
-const viewKeys = ['bridge', 'sakura', 'koi', 'pavilion', 'cottage', 'overview'];
+// Keyboard accessibility: Arrow keys orbit, +/- zoom, 1-8 camera presets
+const viewKeys = ['bridge', 'sakura', 'koi', 'pavilion', 'cottage', 'vegGarden', 'playground', 'overview'];
 window.addEventListener('keydown', (e) => {
   if (e.target && e.target.tagName === 'INPUT') return;
-  if (e.key >= '1' && e.key <= '6') {
+  if (e.key >= '1' && e.key <= '8') {
     flyToView(viewKeys[Number(e.key) - 1]);
     return;
   }
@@ -809,7 +819,8 @@ function animate(nowMs) {
   }
 
   controls.update();
-  if (camera.position.y < 0.72) camera.position.y = 0.72;
+  const minCamY = Math.max(0.72, getTerrainHeight(camera.position.x, camera.position.z) + 0.55);
+  if (camera.position.y < minCamY) camera.position.y = minCamY;
 
   // Animate living garden elements & dynamic weather particles
   koiSchool.update(dt, elapsed);
@@ -833,6 +844,8 @@ function animate(nowMs) {
     onFrogCroak: () => audio.playFrogCroak(),
     onBirdChirp: (species) => audio.playBirdChirp(species),
   });
+  vegGarden.update(elapsed, effectiveWind, curEnv.lanternIntensity, curEnv.lanternGlow);
+  playground.update(elapsed, effectiveWind, curEnv.lanternIntensity, curEnv.lanternGlow);
 
   // Real-time planar water reflection pass (includes 3D clouds, snow roofs, crimson maples!)
   water.updateReflection(scene, camera);

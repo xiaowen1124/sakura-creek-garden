@@ -633,7 +633,7 @@ body::after {
 }
 
 /* Responsive Breakpoints */
-@media (max-width: 1180px) {
+@media (max-width: 1380px) {
   .hint-center,
   .group-label {
     display: none;
@@ -712,16 +712,17 @@ body::after {
   }
   .pill-bar.view-buttons {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     width: 100%;
-    max-width: 22.5rem;
+    max-width: 23.5rem;
     border-radius: 1.1rem;
-    gap: 0.2rem;
+    gap: 0.18rem;
     padding: 0.28rem;
   }
   .pill-bar.view-buttons .pill-btn {
     justify-content: center;
-    padding: 0.42rem 0.45rem;
+    padding: 0.40rem 0.30rem;
+    gap: 0.24rem;
   }
   .pill-bar.light-buttons {
     max-width: 100%;
