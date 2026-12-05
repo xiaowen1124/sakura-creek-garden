@@ -142,7 +142,13 @@ scene.add(petals.group);
 const weatherFx = buildWeatherSystem(pixelRatio);
 scene.add(weatherFx.group);
 
-const gardenBears = buildGardenCharacters();
+const vegGarden = buildVegetableGarden(envUniforms);
+scene.add(vegGarden.group);
+
+const playground = buildWoodlandPlayground(envUniforms);
+scene.add(playground.group);
+
+const gardenBears = buildGardenCharacters({ playground });
 scene.add(gardenBears.group);
 
 const wildlife = buildGardenWildlife({
@@ -153,12 +159,6 @@ const wildlife = buildGardenWildlife({
   bloomShrubs: trees.bloomShrubs,
 });
 scene.add(wildlife.group);
-
-const vegGarden = buildVegetableGarden(envUniforms);
-scene.add(vegGarden.group);
-
-const playground = buildWoodlandPlayground(envUniforms);
-scene.add(playground.group);
 
 const lawnPets = buildLawnPets();
 scene.add(lawnPets.group);
@@ -582,6 +582,8 @@ function selectBearSpot(spotId, glideCamera = true) {
     gardenBears.setVisible(true);
     syncBearsVisibilityUI(true);
   }
+  setHouseTourVisible(false);
+  controls.minDistance = 1.4;
   const sp = gardenBears.applySpot(spotId, true);
   if (!sp) return;
   setActiveGroupButton(spotButtons, 'spot', spotId);
@@ -921,7 +923,12 @@ function animate(nowMs) {
   petals.update(dt, elapsed, effectiveWind, userPetalDensity);
   weatherFx.update(elapsed, effectiveWind, curEnv.rainStrength, curEnv.snowStrength, curEnv.precipTint);
   atmosphere.update(elapsed, curEnv.mistColor, curEnv.mistOpacity);
-  gardenBears.update(dt);
+  vegGarden.update(elapsed, effectiveWind, curEnv.lanternIntensity, curEnv.lanternGlow);
+  playground.update(elapsed, effectiveWind, curEnv.lanternIntensity, curEnv.lanternGlow);
+  if (gardenBears.visible && (gardenBears.currentSpotId === 'swing' || gardenBears.currentSpotId === 'seesaw')) {
+    playground.group.updateMatrixWorld(true);
+  }
+  gardenBears.update(dt, elapsed, effectiveWind);
   wildlife.update(dt, elapsed, {
     seasonId: activeSeasonId,
     lightId: activeLightId,
@@ -932,8 +939,6 @@ function animate(nowMs) {
     onFrogCroak: () => audio.playFrogCroak(),
     onBirdChirp: (species) => audio.playBirdChirp(species),
   });
-  vegGarden.update(elapsed, effectiveWind, curEnv.lanternIntensity, curEnv.lanternGlow);
-  playground.update(elapsed, effectiveWind, curEnv.lanternIntensity, curEnv.lanternGlow);
   lawnPets.update(dt, elapsed);
   walkinHouse.update(dt, elapsed, camera.position, curEnv.lanternIntensity, curEnv.lanternGlow);
   if (walkinHouse.isPointInside(camera.position) && houseTourBar && houseTourBar.hidden) {

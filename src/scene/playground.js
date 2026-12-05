@@ -442,12 +442,12 @@ export function buildWoodlandPlayground(envUniforms) {
   swingSet.rotation.y = 0.22;
   court.add(swingSet);
 
-  const swingSpan = 3.85;
-  const swingH = 2.88;
+  const swingSpan = 4.18;
+  const swingH = 2.92;
   // Left & Right heavy A-Frame timber legs
   for (const sx of [-swingSpan * 0.5, swingSpan * 0.5]) {
     for (const sz of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, 3.18, 9), cedarMat);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, 3.22, 9), cedarMat);
       leg.position.set(sx, swingH * 0.49, sz * 0.62);
       leg.rotation.x = -sz * 0.39;
       leg.castShadow = true;
@@ -468,21 +468,29 @@ export function buildWoodlandPlayground(envUniforms) {
   topCrossbar.castShadow = true;
   swingSet.add(topCrossbar);
 
-  // Two pivoting wooden seats hung on twin steel chains
+  // Two pivoting wooden seats hung on twin steel chains (wide enough for Yier & Bubu's plush cheeks with zero clipping!)
   const swingPivots = [];
-  for (const seatX of [-0.78, 0.78]) {
+  const swingSeatAnchors = [];
+  for (const seatX of [-0.90, 0.90]) {
     const pivot = new THREE.Group();
     pivot.position.set(seatX, swingH - 0.04, 0);
     const chainLen = 2.18;
-    for (const cx of [-0.26, 0.26]) {
+    for (const cx of [-0.33, 0.33]) {
       const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, chainLen, 6), ironMat);
       chain.position.set(cx, -chainLen * 0.5, 0);
       pivot.add(chain);
     }
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.055, 0.28), seatX < 0 ? tealMat : honeyMat);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.055, 0.32), seatX < 0 ? tealMat : honeyMat);
     seat.position.set(0, -chainLen, 0);
     seat.castShadow = true;
     pivot.add(seat);
+
+    // Exact rider seat-top anchor for Yier & Bubu when swinging together!
+    const anchor = new THREE.Object3D();
+    anchor.position.set(0, -chainLen + 0.032, 0.01);
+    pivot.add(anchor);
+    swingSeatAnchors.push(anchor);
+
     swingSet.add(pivot);
     swingPivots.push(pivot);
   }
@@ -513,14 +521,22 @@ export function buildWoodlandPlayground(envUniforms) {
   const plank = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.085, 0.30), honeyMat);
   plank.castShadow = true;
   seesawPivot.add(plank);
+  const seesawSeatAnchors = [];
   for (const sx of [-1.42, 1.42]) {
-    const seatPad = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.32), coralMat);
+    const seatPad = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.045, 0.36), coralMat);
     seatPad.position.set(sx, 0.06, 0);
     seesawPivot.add(seatPad);
 
     const handle = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 6, 12, Math.PI), ironMat);
     handle.position.set(sx * 0.72, 0.10, 0);
     seesawPivot.add(handle);
+
+    // Exact rider seat-top anchor facing inward toward partner!
+    const sAnchor = new THREE.Object3D();
+    sAnchor.position.set(sx, 0.088, 0);
+    sAnchor.rotation.y = sx < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+    seesawPivot.add(sAnchor);
+    seesawSeatAnchors.push(sAnchor);
   }
   seesawGroup.add(seesawPivot);
 
@@ -729,6 +745,14 @@ export function buildWoodlandPlayground(envUniforms) {
     root.add(stone);
   }
 
+  let bearsOnSwings = false;
+  let bearsOnSeesaw = false;
+  const swingAngles = [0, 0];
+  let seesawAngle = 0;
+
+  // Ensure world matrices are ready for initial anchor queries
+  root.updateMatrixWorld(true);
+
   function update(elapsed, windStrength = 1.0, lanternIntensity = 0.0, lanternGlow = 0.14) {
     // Peaceful revolving carousel + undulating wooden ponies
     carRotor.rotation.y = elapsed * 0.42;
@@ -736,13 +760,21 @@ export function buildWoodlandPlayground(envUniforms) {
       p.mesh.position.y = 0.56 + Math.sin(elapsed * 2.1 + p.phase) * 0.16;
     }
 
-    // Gentle asynchronous swing motion driven softly by garden breeze
+    // Energetic joyful swing pumping when Yier & Bubu are riding, gentle breeze sway when empty!
     const breeze = 0.55 + Math.min(1.5, windStrength) * 0.45;
-    swingPivots[0].rotation.x = Math.sin(elapsed * 1.55) * 0.24 * breeze;
-    swingPivots[1].rotation.x = Math.sin(elapsed * 1.48 + 1.8) * 0.18 * breeze;
+    if (bearsOnSwings) {
+      swingAngles[0] = Math.sin(elapsed * 2.35) * 0.54;
+      swingAngles[1] = Math.sin(elapsed * 2.35 + 0.85) * 0.52;
+    } else {
+      swingAngles[0] = Math.sin(elapsed * 1.55) * 0.20 * breeze;
+      swingAngles[1] = Math.sin(elapsed * 1.48 + 1.8) * 0.16 * breeze;
+    }
+    swingPivots[0].rotation.x = swingAngles[0];
+    swingPivots[1].rotation.x = swingAngles[1];
 
-    // Gentle seesaw teetering & playful spring pony rock
-    seesawPivot.rotation.z = Math.sin(elapsed * 1.05) * 0.17;
+    // Playful deeper seesaw teetering when Yier & Bubu ride together!
+    seesawAngle = bearsOnSeesaw ? Math.sin(elapsed * 1.95) * 0.25 : Math.sin(elapsed * 1.05) * 0.15;
+    seesawPivot.rotation.z = seesawAngle;
     springRiderPivot.rotation.x = Math.sin(elapsed * 2.8) * 0.12 * breeze;
 
     // Pennant bunting fluttering softly in breeze
@@ -759,5 +791,14 @@ export function buildWoodlandPlayground(envUniforms) {
     }
   }
 
-  return { group: root, update };
+  return {
+    group: root,
+    swingSeatAnchors,
+    seesawSeatAnchors,
+    get swingAngles() { return swingAngles; },
+    get seesawAngle() { return seesawAngle; },
+    setBearsSwinging(on) { bearsOnSwings = Boolean(on); },
+    setBearsSeesawing(on) { bearsOnSeesaw = Boolean(on); },
+    update,
+  };
 }

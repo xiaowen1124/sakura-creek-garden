@@ -479,8 +479,8 @@ export function buildSeasonalOrchard(foliageUniforms, envUniforms) {
       updateFruitState('citrus', true, '#f59c1e', 1.08);
       harvestFruitGroup.visible = true;
     } else {
-      // Winter Snow: deciduous peach/apple/persimmon drop leaves, leaving poetic orange winter persimmons on snow-dusted twigs;
-      // evergreen citrus stays lush pine-green dotted with bright sunny winter yuzu/mandarins!
+      // Winter Snow: strictly ZERO fruit on all orchard trees — deciduous peach/apple/persimmon
+      // show pure snow-dusted bare branches while evergreen citrus keeps snow-capped pine-green leaves!
       for (const t of ['peach', 'apple', 'persimmon']) {
         speciesMeshes[t].canopyInst.visible = false;
       }
@@ -488,10 +488,9 @@ export function buildSeasonalOrchard(foliageUniforms, envUniforms) {
       speciesMeshes.citrus.mat.map = getTex('citrus', 'winter');
       speciesMeshes.citrus.mat.needsUpdate = true;
 
-      updateFruitState('peach', false, '#ffffff');
-      updateFruitState('apple', false, '#ffffff');
-      updateFruitState('persimmon', true, '#f2681b', 1.10, true); // Poetic winter persimmons in snow!
-      updateFruitState('citrus', true, '#f6a824', 1.08, false);   // Evergreen winter yuzu/mandarins!
+      for (const t of ['peach', 'apple', 'persimmon', 'citrus']) {
+        updateFruitState(t, false, '#ffffff');
+      }
       harvestFruitGroup.visible = false;
     }
   }

@@ -166,7 +166,7 @@ export class CharacterAnimator {
     char.rightEye.lidPivot.rotation.x = lidRot;
   }
 
-  update(rawDt) {
+  update(rawDt, sceneCtx = null) {
     const dt = Math.min(rawDt, 0.05);
     const motionScale = this.reducedMotion ? 0.18 : 1.0;
     this.time += dt * motionScale;
@@ -192,11 +192,14 @@ export class CharacterAnimator {
       }
     });
 
-    if (this.mode === 'hug' && this.onEmitHearts) {
+    if ((this.mode === 'hug' || this.mode === 'swing' || this.mode === 'seesaw') && this.onEmitHearts) {
       this._hugHeartTimer += dt;
-      if (this._hugHeartTimer > 1.35) {
+      if (this._hugHeartTimer > (this.mode === 'hug' ? 1.35 : 2.35)) {
         this._hugHeartTimer = 0;
-        this.onEmitHearts(new THREE.Vector3((Math.random() - 0.5) * 0.35, 1.62, 0.18), 1);
+        const origin = new THREE.Vector3();
+        this.yier.headPivot.getWorldPosition(origin);
+        origin.y += 0.45;
+        this.onEmitHearts(origin, 1);
       }
     } else {
       this._hugHeartTimer = 0.7;
@@ -213,11 +216,11 @@ export class CharacterAnimator {
       this._napZTimer = 1.0;
     }
 
-    this._updateCharacter(this.yier, this.states.yier, true, t, dt, mutualGlance);
-    this._updateCharacter(this.bubu, this.states.bubu, false, t, dt, mutualGlance);
+    this._updateCharacter(this.yier, this.states.yier, true, t, dt, mutualGlance, sceneCtx);
+    this._updateCharacter(this.bubu, this.states.bubu, false, t, dt, mutualGlance, sceneCtx);
   }
 
-  _updateCharacter(char, st, isYier, t, dt, mutualGlance) {
+  _updateCharacter(char, st, isYier, t, dt, mutualGlance, sceneCtx = null) {
     const phase = isYier ? 0 : 1.15;
     if (st.patJoyTimer > 0) st.patJoyTimer = Math.max(0, st.patJoyTimer - dt);
 
@@ -405,6 +408,115 @@ export class CharacterAnimator {
       eyeState = 'sleepy';
       mouthState = 'smile';
       blushBoost = 0.06;
+    } else if (this.mode === 'kite') {
+      // Flying a Kite Together on the Breezy Meadow!
+      baseStandY = 0.0;
+      targetX = isYier ? -0.55 : 0.72;
+      targetZ = isYier ? 0.12 : -0.10;
+      targetRotY = isYier ? 0.16 : -0.26;
+
+      const tug = Math.sin(t * 2.6 + phase) * 0.18;
+      const joyHop = Math.abs(Math.sin(t * 4.2 + phase));
+      hopY = isYier ? Math.pow(joyHop, 1.8) * 0.055 : Math.pow(joyHop, 1.35) * 0.12;
+      bodyTiltZ = Math.sin(t * 2.4 + phase) * 0.065;
+      bodyTiltX = -0.06;
+
+      headPitch = -0.34 + Math.sin(t * 1.9 + phase) * 0.05; // Looking UP joyfully at the soaring kite!
+      headYaw = (isYier ? 0.14 : -0.16) + Math.sin(t * 1.4) * 0.12;
+      headRoll = Math.sin(t * 2.2 + phase) * 0.07;
+
+      if (isYier) {
+        // Yier raises left paw holding wooden kite spool & steadies string with right paw
+        lArm = [-1.52 + tug, 0.12, -0.36];
+        rArm = [-0.98 + tug * 0.7, -0.28, 0.24];
+        lLeg = [Math.sin(t * 3.8) * 0.24, -0.06, -0.04];
+        rLeg = [-Math.sin(t * 3.8) * 0.24, 0.06, 0.04];
+      } else {
+        // Bubu bounces & cheers watching the kite soar high!
+        lArm = [-0.42, 0.14, -1.78 - Math.sin(t * 7.5) * 0.22];
+        rArm = [-0.42, -0.14, 1.78 + Math.sin(t * 7.5) * 0.22];
+        lLeg = [-joyHop * 0.34, -0.10, -0.08];
+        rLeg = [-joyHop * 0.34, 0.10, 0.08];
+      }
+
+      eyeState = isYier ? (tug > 0.10 ? 'happy' : 'normal') : 'happy';
+      mouthState = 'laugh';
+      blushBoost = 0.11;
+    } else if (this.mode === 'run') {
+      // Joyful Energetic Meadow Grass Sprint & Chase! (Root position/yaw driven externally along figure-8)
+      baseStandY = 0.0;
+      const runPhase = t * 9.4 + (isYier ? 0 : 1.1);
+      const stride = Math.sin(runPhase);
+      const bounce = Math.abs(Math.sin(runPhase));
+
+      hopY = Math.pow(bounce, 1.15) * 0.16;
+      bodyTiltX = 0.17;
+      bodyTiltZ = stride * 0.13;
+
+      headPitch = -0.08 + bounce * 0.05;
+      headRoll = -stride * 0.11;
+      headYaw = Math.sin(t * 2.2 + phase) * 0.14;
+
+      // Wide happy airplane-run arms & brisk churning stubby legs!
+      lArm = [-stride * 0.78 - 0.14, 0.12, -1.16 - bounce * 0.18];
+      rArm = [stride * 0.78 - 0.14, -0.12, 1.16 + bounce * 0.18];
+      lLeg = [stride * 0.88, -0.06, -0.06];
+      rLeg = [-stride * 0.88, 0.06, 0.06];
+
+      eyeState = bounce > 0.65 ? 'happy' : 'normal';
+      mouthState = 'laugh';
+      blushBoost = 0.13;
+    } else if (this.mode === 'swing') {
+      // Swinging Together Side-by-Side on the Playground Wooden Swings!
+      baseStandY = -0.06;
+      const ang = sceneCtx?.swingAngles ? sceneCtx.swingAngles[isYier ? 0 : 1] : Math.sin(t * 2.35 + phase) * 0.5;
+      // Forward upswing (-ang > 0) kicks legs straight forward and leans happily back!
+      const forwardPump = THREE.MathUtils.clamp(-ang / 0.54, -1, 1);
+
+      bodyTiltX = -forwardPump * 0.16;
+      bodyTiltZ = Math.sin(t * 2.35 + phase) * 0.05;
+      headPitch = -0.12 - Math.max(0, forwardPump) * 0.14;
+      headYaw = isYier ? 0.12 : -0.12;
+      headRoll = (isYier ? -0.06 : 0.06) + Math.sin(t * 2.35 + phase) * 0.06;
+
+      // Both stubby paws reach outward to grip the twin swing chains!
+      lArm = [-0.68, 0.10, -0.88];
+      rArm = [-0.68, -0.10, 0.88];
+
+      // Authentic swing-pumping leg extension on upswing & tuck on backswing!
+      const legKick = -1.24 - forwardPump * 0.42;
+      lLeg = [legKick, -0.18, -0.08];
+      rLeg = [legKick, 0.18, 0.08];
+
+      eyeState = Math.abs(forwardPump) > 0.55 ? 'happy' : 'normal';
+      mouthState = 'laugh';
+      blushBoost = 0.12;
+    } else if (this.mode === 'seesaw') {
+      // Riding the Wooden Seesaw Face-to-Face!
+      baseStandY = -0.05;
+      const sAng = sceneCtx?.seesawAngle ?? Math.sin(t * 1.95) * 0.25;
+      // Yier sits at left (-X): rises high when seesawAngle < 0; Bubu rises high when seesawAngle > 0
+      const lift = isYier ? -sAng / 0.25 : sAng / 0.25;
+      const highJoy = Math.max(0, lift);
+
+      bodyTiltX = 0.12 - highJoy * 0.10;
+      bodyTiltZ = Math.sin(t * 3.8 + phase) * 0.05;
+      headPitch = -highJoy * 0.12 + 0.04;
+      headYaw = 0;
+      headRoll = Math.sin(t * 2.4 + phase) * 0.08;
+
+      // Both paws reach forward to clutch the curved steel seesaw handle!
+      lArm = [-1.08, 0.18, -0.20];
+      rArm = [-1.08, -0.18, 0.20];
+
+      // Stubby legs straddle plank and kick excitedly when lifted high!
+      const kick = Math.sin(t * 8.5 + phase) * 0.22 * highJoy;
+      lLeg = [-1.08 - highJoy * 0.28 + kick, -0.46, -0.22];
+      rLeg = [-1.08 - highJoy * 0.28 - kick, 0.46, 0.22];
+
+      eyeState = highJoy > 0.45 ? 'happy' : 'normal';
+      mouthState = 'laugh';
+      blushBoost = 0.11;
     }
 
     if (st.patJoyTimer > 0) {
@@ -420,9 +532,15 @@ export class CharacterAnimator {
       this._updateBlink(char, st, dt);
     }
 
-    char.root.position.x = damp(char.root.position.x, targetX, 5.5, dt);
-    char.root.position.z = damp(char.root.position.z, targetZ, 5.5, dt);
-    char.root.rotation.y = damp(char.root.rotation.y, targetRotY, 5.5, dt);
+    const externalRoot = this.mode === 'run' || this.mode === 'swing' || this.mode === 'seesaw';
+    if (!externalRoot) {
+      char.root.position.x = damp(char.root.position.x, targetX, 5.5, dt);
+      char.root.position.z = damp(char.root.position.z, targetZ, 5.5, dt);
+      char.root.position.y = damp(char.root.position.y, 0.0, 8.0, dt);
+      char.root.rotation.x = damp(char.root.rotation.x, 0.0, 8.0, dt);
+      char.root.rotation.z = damp(char.root.rotation.z, 0.0, 8.0, dt);
+      char.root.rotation.y = damp(char.root.rotation.y, targetRotY, 5.5, dt);
+    }
 
     const squashY = 1.0 + squish * 0.095 + breath * 0.72 + (hopY > 0.01 ? hopY * 0.38 : 0);
     const squashXZ = 1.0 / Math.sqrt(Math.max(0.75, squashY));
@@ -467,8 +585,9 @@ export class CharacterAnimator {
     char.rightLegPivot.rotation.y = damp(char.rightLegPivot.rotation.y, rLeg[1], 9.0, dt);
     char.rightLegPivot.rotation.z = damp(char.rightLegPivot.rotation.z, rLeg[2], 9.0, dt);
 
-    const wagSpeed = this.mode === 'wave' || this.mode === 'stand' || st.patJoyTimer > 0 ? 10.5 : 3.2;
-    const wagAmp = this.mode === 'nap' ? 0.02 : this.mode === 'wave' || this.mode === 'stand' || st.patJoyTimer > 0 ? 0.24 : 0.07;
+    const excited = this.mode === 'wave' || this.mode === 'stand' || this.mode === 'run' || this.mode === 'kite' || this.mode === 'swing' || this.mode === 'seesaw' || st.patJoyTimer > 0;
+    const wagSpeed = excited ? 11.5 : 3.2;
+    const wagAmp = this.mode === 'nap' ? 0.02 : excited ? 0.26 : 0.07;
     char.tailMesh.rotation.y = Math.sin(t * wagSpeed + phase) * wagAmp;
 
     if (char.heldProp) {
