@@ -380,6 +380,7 @@ export function buildGardenProps(envUniforms) {
   // 1. Two sculpted Yukimi-doro stone lanterns flanking the bridge approaches
   const lanternLights = [];
   const lanternHalos = [];
+  const lanternPerches = [];
   const lanternSpecs = [
     { pos: LANDMARKS.lanternLeft, rot: 0.45, scale: 1.12 },
     { pos: LANDMARKS.lanternRight, rot: -0.35, scale: 1.06 },
@@ -392,6 +393,15 @@ export function buildGardenProps(envUniforms) {
     root.add(lantern.group);
     lanternLights.push(lantern.light);
     lanternHalos.push(lantern.halo);
+    // Exact kasa umbrella rim perch (r=0.38, y=1.08 in local lantern space)
+    const rimAngle = ls.rot + 0.7;
+    lanternPerches.push(
+      new THREE.Vector3(
+        ls.pos.x + Math.cos(rimAngle) * 0.36 * ls.scale,
+        ly - 0.04 + 1.07 * ls.scale,
+        ls.pos.z + Math.sin(rimAngle) * 0.36 * ls.scale
+      )
+    );
   }
 
   // 2. Natural flat stepping stones (飞石)
@@ -483,15 +493,44 @@ export function buildGardenProps(envUniforms) {
     boulderSpecs.push({ x, z, rx: s * 1.25, ry: s * 0.75, rz: s * 1.05 });
   }
 
+  const boulderPerches = [];
   boulderSpecs.forEach((b, idx) => {
     const geo = createMossyBoulderGeometry(b.rx, b.ry, b.rz, 10 + idx * 7.3);
     const mesh = new THREE.Mesh(geo, boulderMat);
     const by = getTerrainHeight(b.x, b.z);
-    mesh.position.set(b.x, by + b.ry * 0.22, b.z);
-    mesh.rotation.y = rng() * Math.PI * 2;
+    const meshY = by + b.ry * 0.22;
+    const rotY = rng() * Math.PI * 2;
+    mesh.position.set(b.x, meshY, b.z);
+    mesh.rotation.y = rotY;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     root.add(mesh);
+
+    // Sample exact displaced vertex apex near boulder crown so frogs/birds/dragonflies sit millimeter-flush
+    const posAttr = geo.attributes.position;
+    let bestY = -Infinity;
+    let bestLocalX = 0;
+    let bestLocalZ = 0;
+    for (let vi = 0; vi < posAttr.count; vi++) {
+      const vx = posAttr.getX(vi);
+      const vy = posAttr.getY(vi);
+      const vz = posAttr.getZ(vi);
+      if (Math.hypot(vx, vz) <= Math.min(b.rx, b.rz) * 0.36 && vy > bestY) {
+        bestY = vy;
+        bestLocalX = vx;
+        bestLocalZ = vz;
+      }
+    }
+    const c = Math.cos(rotY);
+    const s = Math.sin(rotY);
+    boulderPerches.push({
+      x: b.x + bestLocalX * c + bestLocalZ * s,
+      y: meshY + (bestY > -Infinity ? bestY : b.ry * 0.85),
+      z: b.z - bestLocalX * s + bestLocalZ * c,
+      rx: b.rx,
+      rz: b.rz,
+      curatedIdx: idx,
+    });
   });
 
   // 4. Yotsume-gaki bamboo fence along right garden boundary
@@ -506,6 +545,8 @@ export function buildGardenProps(envUniforms) {
     lanternLights,
     lanternHalos,
     lanternGlowMat,
+    boulderPerches,
+    lanternPerches,
     update(elapsed, onWaterTip) {
       shishi.update(elapsed, onWaterTip);
       // Subtle organic candlelight breathing on lanterns when lit

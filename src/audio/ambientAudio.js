@@ -268,4 +268,68 @@ export class GardenAmbientAudio {
     osc.start(now);
     osc.stop(now + 0.26);
   }
+
+  // Soft melodic garden songbird chirp (White-eye / Sparrow / Kingfisher)
+  playBirdChirp(species = 'mejiro') {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this._lastBirdAt && now - this._lastBirdAt < 3.4) return;
+    this._lastBirdAt = now;
+
+    const notes =
+      species === 'kingfisher'
+        ? [3650, 3920]
+        : species === 'sparrow'
+          ? [2950, 3250, 2850]
+          : [2620, 3180, 3540];
+
+    notes.forEach((freq, idx) => {
+      const t0 = now + idx * 0.11;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq * 0.94, t0);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.08, t0 + 0.055);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.96, t0 + 0.10);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.022, t0 + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11);
+
+      osc.connect(g).connect(this.master);
+      osc.start(t0);
+      osc.stop(t0 + 0.125);
+    });
+  }
+
+  // Gentle resonant Japanese pond frog croak (雨蛙 / 池蛙)
+  playFrogCroak() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this._lastFrogAt && now - this._lastFrogAt < 4.5) return;
+    this._lastFrogAt = now;
+
+    for (let pulse = 0; pulse < 2; pulse++) {
+      const t0 = now + pulse * 0.22;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(165, t0);
+      osc.frequency.exponentialRampToValueAtTime(225, t0 + 0.09);
+      osc.frequency.exponentialRampToValueAtTime(155, t0 + 0.16);
+
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(520, t0);
+      bp.Q.value = 4.2;
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.028, t0 + 0.035);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.17);
+
+      osc.connect(bp).connect(g).connect(this.master);
+      osc.start(t0);
+      osc.stop(t0 + 0.19);
+    }
+  }
 }

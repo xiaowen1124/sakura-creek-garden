@@ -247,6 +247,7 @@ function buildSakuraTreeData(spec, rng) {
   const branchGeos = [];
   const clusterPoints = [];
   const heroFlowerPoints = [];
+  const perchPoints = [];
 
   // 1. Sculpted Main Trunk curving gracefully with natural lean
   const trunkH = 2.65 * scale;
@@ -311,6 +312,17 @@ function buildSakuraTreeData(spec, rng) {
 
     const bCurve = new THREE.CatmullRomCurve3([startP, midP, endP]);
     branchGeos.push(createTaperedBranchGeo(bCurve, 9, 7, 0.145 * scale, 0.055 * scale));
+
+    // Record true top-of-branch perch point on primary overhanging boughs for songbirds
+    const perchP = bCurve.getPointAt(0.56);
+    const perchTangent = bCurve.getTangentAt(0.56);
+    const perchRadius = (0.145 * (1 - 0.56) + 0.055 * 0.56) * scale;
+    perchPoints.push({
+      pos: new THREE.Vector3(x + perchP.x, baseY + perchP.y + perchRadius * 0.92, z + perchP.z),
+      yaw: Math.atan2(perchTangent.x, perchTangent.z) + Math.PI * 0.5,
+      treeX: x,
+      treeZ: z,
+    });
 
     // Secondary spreading sub-branches
     const subCount = 3 + Math.floor(rng() * 2);
@@ -404,6 +416,7 @@ function buildSakuraTreeData(spec, rng) {
     trunkGeo: mergedTrunk,
     clusterPoints,
     heroFlowerPoints,
+    perchPoints,
     canopyCenter: new THREE.Vector3(x + leanX * 0.85, baseY + 4.35 * scale, z + leanZ * 0.85),
     canopyRadius: 3.4 * scale,
   };
@@ -714,12 +727,14 @@ export function buildTreesAndShrubs(foliageUniforms, envUniforms) {
   const allSakuraClusters = [];
   const allHeroFlowers = [];
   const petalSpawnZones = [];
+  const branchPerches = [];
 
   for (const sp of sakuraSpecs) {
     const data = buildSakuraTreeData(sp, rng);
     sakuraTrunks.push(data.trunkGeo);
     allSakuraClusters.push(...data.clusterPoints);
     allHeroFlowers.push(...data.heroFlowerPoints);
+    branchPerches.push(...data.perchPoints);
     petalSpawnZones.push({ center: data.canopyCenter, radius: data.canopyRadius });
   }
 
@@ -1037,5 +1052,14 @@ export function buildTreesAndShrubs(foliageUniforms, envUniforms) {
     shrubGreenMat.color.copy(shrubTint);
   }
 
-  return { group: root, petalSpawnZones, setSeason, applySeasonalTints };
+  const bloomShrubs = shrubSpecs
+    .filter((sh) => sh.bloom)
+    .map((sh) => ({
+      x: sh.x,
+      y: getTerrainHeight(sh.x, sh.z) + sh.r * 0.65,
+      z: sh.z,
+      r: sh.r,
+    }));
+
+  return { group: root, petalSpawnZones, branchPerches, bloomShrubs, setSeason, applySeasonalTints };
 }

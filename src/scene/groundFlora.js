@@ -336,7 +336,9 @@ export function buildGroundFlora(foliageUniforms) {
 
   const lilyPadEntries = [];
   const floatingItems = [];
-  for (const cl of padClusters) {
+  const lilyPadAnchors = [];
+  for (let clIdx = 0; clIdx < padClusters.length; clIdx++) {
+    const cl = padClusters[clIdx];
     for (let k = 0; k < cl.count; k++) {
       const z = cl.z + (rng() - 0.5) * 1.85;
       const cx = getCreekCenterX(z);
@@ -364,13 +366,23 @@ export function buildGroundFlora(foliageUniforms) {
         root.add(flower);
       }
 
+      const phase = rng() * Math.PI * 2;
       lilyPadEntries.push({ pad, baseScale: sc, flower, flowerBaseScale });
       floatingItems.push({
         pad,
         flower,
         baseX: x,
         baseZ: z,
-        phase: rng() * Math.PI * 2,
+        phase,
+      });
+      lilyPadAnchors.push({
+        pad,
+        flower,
+        x,
+        z,
+        radius: 0.27 * sc,
+        phase,
+        clusterIdx: clIdx,
       });
     }
   }
@@ -412,5 +424,5 @@ export function buildGroundFlora(foliageUniforms) {
     }
   }
 
-  return { group: root, update, applySeasonState };
+  return { group: root, update, applySeasonState, lilyPadAnchors };
 }

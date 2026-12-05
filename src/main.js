@@ -22,6 +22,7 @@ import { buildAtmosphere } from './scene/atmosphere.js';
 import { buildVolumetricClouds } from './scene/clouds.js';
 import { buildWeatherSystem } from './scene/weather.js';
 import { buildGardenCharacters } from './characters/gardenCharacters.js';
+import { buildGardenWildlife } from './scene/wildlife.js';
 import { GardenAmbientAudio } from './audio/ambientAudio.js';
 
 // =========================================================================
@@ -56,7 +57,7 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.055;
 controls.maxPolarAngle = Math.PI * 0.475;
 controls.minPolarAngle = 0.16;
-controls.minDistance = 3.0;
+controls.minDistance = 1.4;
 controls.maxDistance = 26.5;
 controls.panSpeed = 0.65;
 controls.rotateSpeed = 0.62;
@@ -137,6 +138,15 @@ scene.add(weatherFx.group);
 
 const gardenBears = buildGardenCharacters();
 scene.add(gardenBears.group);
+
+const wildlife = buildGardenWildlife({
+  lilyPadAnchors: groundFlora.lilyPadAnchors,
+  boulderPerches: gardenProps.boulderPerches,
+  lanternPerches: gardenProps.lanternPerches,
+  branchPerches: trees.branchPerches,
+  bloomShrubs: trees.bloomShrubs,
+});
+scene.add(wildlife.group);
 
 const audio = new GardenAmbientAudio();
 
@@ -708,11 +718,13 @@ canvas.addEventListener('pointerup', (e) => {
     const pt = hits[0].point;
     water.addRipple(pt.x, pt.z, 1.15);
     koiSchool.attractTo(pt.x, pt.z);
+    wildlife.startleNear(pt.x, pt.z, (rx, rz, str) => water.addRipple(rx, rz, str));
     audio.playRipplePlink();
   } else if (raycaster.ray.intersectPlane(waterPlane, hitPoint)) {
     if (Math.abs(hitPoint.x) < 6 && hitPoint.z > -18 && hitPoint.z < 14) {
       water.addRipple(hitPoint.x, hitPoint.z, 0.9);
       koiSchool.attractTo(hitPoint.x, hitPoint.z);
+      wildlife.startleNear(hitPoint.x, hitPoint.z, (rx, rz, str) => water.addRipple(rx, rz, str));
       audio.playRipplePlink();
     }
   }
@@ -811,6 +823,16 @@ function animate(nowMs) {
   weatherFx.update(elapsed, effectiveWind, curEnv.rainStrength, curEnv.snowStrength, curEnv.precipTint);
   atmosphere.update(elapsed, curEnv.mistColor, curEnv.mistOpacity);
   gardenBears.update(dt);
+  wildlife.update(dt, elapsed, {
+    seasonId: activeSeasonId,
+    lightId: activeLightId,
+    rainStrength: curEnv.rainStrength,
+    snowAmount: curEnv.snowAmount,
+    windStrength: effectiveWind,
+    onRipple: (rx, rz, str) => water.addRipple(rx, rz, str),
+    onFrogCroak: () => audio.playFrogCroak(),
+    onBirdChirp: (species) => audio.playBirdChirp(species),
+  });
 
   // Real-time planar water reflection pass (includes 3D clouds, snow roofs, crimson maples!)
   water.updateReflection(scene, camera);
