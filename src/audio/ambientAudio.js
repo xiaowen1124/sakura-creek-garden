@@ -332,4 +332,35 @@ export class GardenAmbientAudio {
       osc.stop(t0 + 0.19);
     }
   }
+
+  // Cute playful puppy yip or kitten meow chime when user clicks to pet them!
+  playPetCall(petId = 'dog') {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    if (petId === 'cat') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(640, now);
+      osc.frequency.exponentialRampToValueAtTime(920, now + 0.12);
+      osc.frequency.exponentialRampToValueAtTime(580, now + 0.34);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.065, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+      osc.connect(g).connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.38);
+    } else {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(560, now + 0.06);
+      osc.frequency.exponentialRampToValueAtTime(280, now + 0.16);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.08, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+      osc.connect(g).connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.20);
+    }
+  }
 }

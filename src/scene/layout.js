@@ -112,6 +112,8 @@ export const LANDMARKS = {
   bearCreek: { x: 3.85, z: 2.35, padY: 0.78 },
   vegGarden: { x: 24.5, z: -2.0, rotY: -0.22, halfW: 5.8, halfD: 4.6, padY: 2.35 },
   playground: { x: -24.5, z: 3.5, rotY: 0.28, halfW: 7.2, halfD: 5.8, padY: 2.25 },
+  walkinHouse: { x: -25.8, z: -12.6, rotY: 0.22, halfW: 5.4, halfD: 4.5, padY: 2.65 },
+  petLawn: { x: -23.0, z: -5.4, padY: 2.48 },
 };
 
 // Analytical garden terrain elevation Y(x, z)
@@ -204,6 +206,22 @@ export function getTerrainHeight(x, z) {
   const pgMask = 1 - smoothstep(0.0, 4.2, pgDist);
   h = h * (1 - pgMask) + pg.padY * pgMask;
 
+  // Flatten sunlit rear-west terrace behind the playground for the Enterable House (林间小屋)
+  const wh = LANDMARKS.walkinHouse;
+  const whCos = Math.cos(-wh.rotY);
+  const whSin = Math.sin(-wh.rotY);
+  const whx = (x - wh.x) * whCos - (z - wh.z) * whSin;
+  const whz = (x - wh.x) * whSin + (z - wh.z) * whCos;
+  const whDist = Math.max(Math.abs(whx) - (wh.halfW + 1.0), Math.abs(whz) - (wh.halfD + 1.1));
+  const whMask = 1 - smoothstep(0.0, 4.2, whDist);
+  h = h * (1 - whMask) + wh.padY * whMask;
+
+  // Gently level open sunlit meadow between playground & house for the playful Cat & Dog
+  const pl = LANDMARKS.petLawn;
+  const plDist = Math.hypot(x - pl.x, z - pl.z);
+  const plMask = 1 - smoothstep(2.4, 5.2, plDist);
+  h = h * (1 - plMask) + pl.padY * plMask;
+
   return h;
 }
 
@@ -260,6 +278,14 @@ export function isClearedForStructure(x, z, margin = 0.45) {
   const pgz = (x - pg.x) * pgs + (z - pg.z) * pgc;
   if (Math.abs(pgx) < pg.halfW + margin && Math.abs(pgz) < pg.halfD + margin) return true;
 
+  // Keep enterable house footprint & pet play lawn clear of tall grass blades clipping floors/paws
+  const wh = LANDMARKS.walkinHouse;
+  const whc = Math.cos(-wh.rotY), whs = Math.sin(-wh.rotY);
+  const whx = (x - wh.x) * whc - (z - wh.z) * whs;
+  const whz = (x - wh.x) * whs + (z - wh.z) * whc;
+  if (Math.abs(whx) < wh.halfW + margin + 0.4 && Math.abs(whz) < wh.halfD + margin + 0.9) return true;
+  if (Math.hypot(x - LANDMARKS.petLawn.x, z - LANDMARKS.petLawn.z) < 2.65) return true;
+
   // Stepping stones
   for (let i = 0; i < STEPPING_STONES.length; i++) {
     const s = STEPPING_STONES[i];
@@ -306,10 +332,15 @@ export const CAMERA_VIEWS = {
     pos: [-16.2, 6.6, 13.8],
     target: [-24.5, 3.45, 3.5],
   },
+  house: {
+    label: '小屋',
+    pos: [-20.2, 6.75, 2.15],
+    target: [-24.8, 3.55, -10.4],
+  },
   overview: {
     label: '全庭',
-    pos: [0.0, 23.5, 49.5],
-    target: [0.0, 2.2, -1.5],
+    pos: [-2.2, 27.8, 59.5],
+    target: [-2.2, 2.6, -4.5],
   },
 };
 

@@ -26,6 +26,9 @@ import { buildGardenCharacters } from './characters/gardenCharacters.js';
 import { buildGardenWildlife } from './scene/wildlife.js';
 import { buildVegetableGarden } from './scene/vegetableGarden.js';
 import { buildWoodlandPlayground } from './scene/playground.js';
+import { buildLawnPets } from './scene/pets.js';
+import { buildWalkinHouse } from './scene/walkinHouse.js';
+import { buildSeasonalOrchard } from './scene/orchard.js';
 import { GardenAmbientAudio } from './audio/ambientAudio.js';
 
 // =========================================================================
@@ -61,7 +64,7 @@ controls.dampingFactor = 0.055;
 controls.maxPolarAngle = Math.PI * 0.475;
 controls.minPolarAngle = 0.14;
 controls.minDistance = 1.4;
-controls.maxDistance = 68.0;
+controls.maxDistance = 78.0;
 controls.panSpeed = 0.65;
 controls.rotateSpeed = 0.62;
 controls.zoomSpeed = 0.85;
@@ -78,8 +81,8 @@ sunLight.position.set(18, 22, 13);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.camera.near = 2;
-sunLight.shadow.camera.far = 118;
-const dShadow = 44;
+sunLight.shadow.camera.far = 136;
+const dShadow = 52;
 sunLight.shadow.camera.left = -dShadow;
 sunLight.shadow.camera.right = dShadow;
 sunLight.shadow.camera.top = dShadow;
@@ -156,6 +159,15 @@ scene.add(vegGarden.group);
 
 const playground = buildWoodlandPlayground(envUniforms);
 scene.add(playground.group);
+
+const lawnPets = buildLawnPets();
+scene.add(lawnPets.group);
+
+const walkinHouse = buildWalkinHouse(envUniforms);
+scene.add(walkinHouse.group);
+
+const orchard = buildSeasonalOrchard(foliageUniforms, envUniforms);
+scene.add(orchard.group);
 
 const audio = new GardenAmbientAudio();
 
@@ -419,10 +431,50 @@ function setActiveGroupButton(buttons, dataKey, activeVal) {
   }
 }
 
+const houseTourBar = document.getElementById('house-tour-bar');
+const houseRoomButtons = Array.from(document.querySelectorAll('#house-tour-bar [data-room]'));
+let activeHouseRoom = null;
+
+function setHouseTourVisible(show, activeRoom = null) {
+  if (!houseTourBar) return;
+  houseTourBar.hidden = !show;
+  activeHouseRoom = activeRoom;
+  for (const btn of houseRoomButtons) {
+    const active = btn.dataset.room === activeRoom;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+}
+
+function flyToHouseRoom(roomId) {
+  const rv = walkinHouse.roomViews[roomId];
+  if (!rv) return;
+  const goingInside = roomId !== 'exterior';
+  walkinHouse.setDoorOpen(goingInside);
+  setActiveGroupButton(viewButtons, 'view', 'house');
+  setHouseTourVisible(true, roomId);
+  controls.minDistance = goingInside ? 0.55 : 1.4;
+  camAnim = {
+    startPos: camera.position.clone(),
+    endPos: rv.pos.clone(),
+    startTarget: controls.target.clone(),
+    endTarget: rv.target.clone(),
+    elapsed: 0,
+    duration: 1.35,
+  };
+}
+
+houseRoomButtons.forEach((btn) =>
+  btn.addEventListener('click', () => flyToHouseRoom(btn.dataset.room))
+);
+
 function flyToView(viewId) {
   const preset = CAMERA_VIEWS[viewId];
   if (!preset) return;
   setActiveGroupButton(viewButtons, 'view', viewId);
+  walkinHouse.setDoorOpen(false);
+  controls.minDistance = 1.4;
+  setHouseTourVisible(viewId === 'house', viewId === 'house' ? 'exterior' : null);
   camAnim = {
     startPos: camera.position.clone(),
     endPos: new THREE.Vector3(...preset.pos),
@@ -457,6 +509,7 @@ function setSeasonMode(seasonId) {
   trees.setSeason(seasonId);
   petals.setSeason(seasonId);
   vegGarden.setSeason(seasonId);
+  orchard.setSeason(seasonId);
 
   // Thoughtful weather pairing: entering Winter gently invites snowfall; leaving snowy Winter returns to clear sky
   if (seasonId === 'winter' && activeWeatherId === 'clear') {
@@ -683,6 +736,8 @@ let downPos = { x: 0, y: 0 };
 const BEAR_PET_LINES = {
   yier: ['轻摸了一二软乎乎的小脑袋', '一二开心地晃了晃黑耳朵', '一二脸颊红扑扑地笑啦'],
   bubu: ['轻摸了布布毛茸茸的小脑袋', '布布温柔地弯起了眼睛', '布布的小尾巴开心地摇呀摇'],
+  dog: ['小柴犬汪汪地摇起了蓬松小尾巴', '轻摸了小狗软乎乎的小耳朵'],
+  cat: ['橘白小猫喵呜一声扑了过来', '小猫咪翘起尾巴开心地打着呼噜'],
 };
 
 canvas.addEventListener('pointermove', (e) => {
@@ -691,13 +746,11 @@ canvas.addEventListener('pointermove', (e) => {
   pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
   gardenBears.setPointer(pointerNDC.x, pointerNDC.y);
 
-  if (gardenBears.visible) {
-    raycaster.setFromCamera(pointerNDC, camera);
-    const hitBear = gardenBears.checkHit(raycaster);
-    canvas.classList.toggle('is-pettable', Boolean(hitBear));
-  } else {
-    canvas.classList.remove('is-pettable');
-  }
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hitBear = gardenBears.visible ? gardenBears.checkHit(raycaster) : null;
+  const hitPet = !hitBear ? lawnPets.checkHit(raycaster) : null;
+  const hitDoor = !hitBear && !hitPet ? walkinHouse.checkDoorHit(raycaster) : false;
+  canvas.classList.toggle('is-pettable', Boolean(hitBear || hitPet || hitDoor));
 });
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -714,12 +767,28 @@ canvas.addEventListener('pointerup', (e) => {
 
   raycaster.setFromCamera(pointerNDC, camera);
 
-  // First check if user tapped Yier or Bubu directly to pet them!
+  // First check if user tapped Yier/Bubu, the lawn puppy/kitten, or the enterable house door!
   const hitBear = gardenBears.checkHit(raycaster);
   if (hitBear) {
     gardenBears.pet(hitBear, audio.enabled);
     const lines = BEAR_PET_LINES[hitBear];
     showPetToast(lines[Math.floor(Math.random() * lines.length)]);
+    return;
+  }
+
+  const hitPet = lawnPets.checkHit(raycaster);
+  if (hitPet) {
+    lawnPets.pet(hitPet);
+    audio.playPetCall(hitPet);
+    const lines = BEAR_PET_LINES[hitPet];
+    showPetToast(lines[Math.floor(Math.random() * lines.length)]);
+    return;
+  }
+
+  if (walkinHouse.checkDoorHit(raycaster)) {
+    const insideNow = walkinHouse.isPointInside(camera.position);
+    flyToHouseRoom(insideNow ? 'exterior' : 'living');
+    showPetToast(insideNow ? '走出了林间小屋' : '推开木门，欢迎来到林间小屋');
     return;
   }
 
@@ -740,12 +809,31 @@ canvas.addEventListener('pointerup', (e) => {
   }
 });
 
-// Keyboard accessibility: Arrow keys orbit, +/- zoom, 1-8 camera presets
-const viewKeys = ['bridge', 'sakura', 'koi', 'pavilion', 'cottage', 'vegGarden', 'playground', 'overview'];
+// Keyboard accessibility: Arrow keys orbit, WASD walk indoors, +/- zoom, 1-9 camera presets
+const viewKeys = ['bridge', 'sakura', 'koi', 'pavilion', 'cottage', 'vegGarden', 'playground', 'house', 'overview'];
 window.addEventListener('keydown', (e) => {
   if (e.target && e.target.tagName === 'INPUT') return;
-  if (e.key >= '1' && e.key <= '8') {
+  if (e.key >= '1' && e.key <= '9') {
     flyToView(viewKeys[Number(e.key) - 1]);
+    return;
+  }
+  const lowKey = e.key.toLowerCase();
+  if (lowKey === 'w' || lowKey === 's' || lowKey === 'a' || lowKey === 'd') {
+    const fwd = new THREE.Vector3();
+    camera.getWorldDirection(fwd);
+    fwd.y = 0;
+    if (fwd.lengthSq() > 0.001) fwd.normalize();
+    const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+    const step = 0.55;
+    const move = new THREE.Vector3();
+    if (lowKey === 'w') move.addScaledVector(fwd, step);
+    if (lowKey === 's') move.addScaledVector(fwd, -step);
+    if (lowKey === 'd') move.addScaledVector(right, step);
+    if (lowKey === 'a') move.addScaledVector(right, -step);
+    camAnim = null;
+    camera.position.add(move);
+    controls.target.add(move);
+    controls.update();
     return;
   }
   const offset = camera.position.clone().sub(controls.target);
@@ -846,6 +934,12 @@ function animate(nowMs) {
   });
   vegGarden.update(elapsed, effectiveWind, curEnv.lanternIntensity, curEnv.lanternGlow);
   playground.update(elapsed, effectiveWind, curEnv.lanternIntensity, curEnv.lanternGlow);
+  lawnPets.update(dt, elapsed);
+  walkinHouse.update(dt, elapsed, camera.position, curEnv.lanternIntensity, curEnv.lanternGlow);
+  if (walkinHouse.isPointInside(camera.position) && houseTourBar && houseTourBar.hidden) {
+    setHouseTourVisible(true, activeHouseRoom || 'living');
+    controls.minDistance = 0.55;
+  }
 
   // Real-time planar water reflection pass (includes 3D clouds, snow roofs, crimson maples!)
   water.updateReflection(scene, camera);
