@@ -1006,8 +1006,8 @@ export function buildWalkinHouse(envUniforms) {
   const roomViews = {
     exterior: {
       label: '小屋外观',
-      pos: new THREE.Vector3(-20.2, 6.75, 2.15),
-      target: new THREE.Vector3(-24.8, 3.55, -10.4),
+      pos: new THREE.Vector3(-20.8, 5.45, -2.4),
+      target: new THREE.Vector3(-26.6, 3.85, -11.4),
     },
     living: {
       label: '客厅',

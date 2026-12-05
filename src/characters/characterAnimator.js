@@ -55,6 +55,7 @@ export class CharacterAnimator {
     this._hugHeartTimer = 0;
     this._napZTimer = 0;
     this._glancePhase = 0;
+    this._tmpNeckPos = new THREE.Vector3();
   }
 
   _createCharState(initialBlinkDelay) {
@@ -419,11 +420,11 @@ export class CharacterAnimator {
       const joyHop = Math.abs(Math.sin(t * 4.2 + phase));
       hopY = isYier ? Math.pow(joyHop, 1.8) * 0.055 : Math.pow(joyHop, 1.35) * 0.12;
       bodyTiltZ = Math.sin(t * 2.4 + phase) * 0.065;
-      bodyTiltX = -0.06;
+      bodyTiltX = -0.10;
 
-      headPitch = -0.34 + Math.sin(t * 1.9 + phase) * 0.05; // Looking UP joyfully at the soaring kite!
+      headPitch = -0.22 + Math.sin(t * 1.9 + phase) * 0.04; // Leaning & gazing UP joyfully at the soaring kite!
       headYaw = (isYier ? 0.14 : -0.16) + Math.sin(t * 1.4) * 0.12;
-      headRoll = Math.sin(t * 2.2 + phase) * 0.07;
+      headRoll = Math.sin(t * 2.2 + phase) * 0.065;
 
       if (isYier) {
         // Yier raises left paw holding wooden kite spool & steadies string with right paw
@@ -551,12 +552,30 @@ export class CharacterAnimator {
     char.bodyGroup.rotation.x = damp(char.bodyGroup.rotation.x, bodyTiltX, 6.5, dt);
     char.bodyGroup.scale.set(1.0 + breath * 0.85, 1.0 + breath * 0.45, 1.0 + breath * 1.05);
 
-    // Match longer torso head pivot height (1.075 — exact seam where collar scarf divides head & body!)
-    char.headPivot.position.y = 1.075 + breath * 0.20 + squish * 0.030;
-    char.headPivot.position.x = damp(char.headPivot.position.x, -bodyTiltZ * 0.42, 6.5, dt);
-    char.headPivot.rotation.y = damp(char.headPivot.rotation.y, headYaw, 6.5, dt);
-    char.headPivot.rotation.x = damp(char.headPivot.rotation.x, headPitch + nod * 0.08, 7.0, dt);
-    char.headPivot.rotation.z = damp(char.headPivot.rotation.z, headRoll, 6.5, dt);
+    // Exact anatomical neck-joint tracking: locks headPivot onto the moving top of bodyGroup so Yier's scarf NEVER gaps!
+    const neckPivot = char.neckPivot || char.headPivot;
+    const neckLocalY = 0.665 * char.bodyGroup.scale.y;
+    const neckLocalZ = 0.01 * char.bodyGroup.scale.z;
+    this._tmpNeckPos.set(0, neckLocalY, neckLocalZ).applyEuler(char.bodyGroup.rotation);
+
+    const targetNeckPitch = char.bodyGroup.rotation.x * 0.48 + headPitch + nod * 0.08;
+    const targetNeckRoll = char.bodyGroup.rotation.z * 0.48 + headRoll;
+    const smoothYaw = damp(neckPivot.rotation.y, headYaw, 6.5, dt);
+    const smoothPitch = damp(neckPivot.rotation.x, targetNeckPitch, 7.0, dt);
+    const smoothRoll = damp(neckPivot.rotation.z, targetNeckRoll, 6.5, dt);
+
+    // Keep chin seated snugly right into the collar seam whenever looking up, nodding, or tilting!
+    const relPitch = smoothPitch - char.bodyGroup.rotation.x;
+    const relRoll = smoothRoll - char.bodyGroup.rotation.z;
+    const chinTuckY = -Math.abs(relPitch) * 0.082 - Math.abs(relRoll) * 0.045;
+    const chinTuckZ = Math.max(0, -relPitch) * 0.065;
+
+    neckPivot.position.set(
+      this._tmpNeckPos.x,
+      this._tmpNeckPos.y + breath * 0.16 + squish * 0.025 + chinTuckY,
+      this._tmpNeckPos.z + chinTuckZ
+    );
+    neckPivot.rotation.set(smoothPitch, smoothYaw, smoothRoll);
 
     const napEarDroop = this.mode === 'nap' ? 0.12 : 0;
     const earWiggle = Math.sin(t * 2.8 + phase) * 0.022 + earBounce * 0.075 - hopY * 0.50;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createRng } from './layout.js';
+import { LANDMARKS, createRng } from './layout.js';
 import { createSnowflakeTexture } from '../textures/botanicalTextures.js';
 
 /**
@@ -72,12 +72,47 @@ export function applySnowCapShader(material, envUniforms, options = {}) {
 
 // =========================================================================
 // GPU RAIN STREAKS (细雨丝) + SWIRLING 3D SNOWFLAKES (雪花纷飞)
+// Dual-tier coverage: camera-following dense local volume + full 122m x 104m world curtain!
+// Excludes rain/snow inside Walk-in House, Creek Cottage, and Tea Pavilion interiors.
 // =========================================================================
+const roofExclusionChunk = /* glsl */ `
+  uniform vec3 uHouseCenter;
+  uniform vec2 uHouseRot;    // (cos(rotY), sin(rotY))
+  uniform vec3 uCottageCenter;
+  uniform vec2 uCottageRot;
+  uniform vec3 uPavCenter;
+  uniform vec2 uPavRot;
+
+  float getShelterMask(vec3 p) {
+    // 1. Walk-in Woodland House interior box (9.4m x 7.4m, roof peak ~4.3m above padY)
+    vec2 hd = p.xz - uHouseCenter.xz;
+    float hlx = hd.x * uHouseRot.x - hd.y * uHouseRot.y;
+    float hlz = hd.x * uHouseRot.y + hd.y * uHouseRot.x;
+    float inHouse = step(abs(hlx), 4.95) * step(abs(hlz), 4.05) * step(p.y, uHouseCenter.y + 4.35);
+
+    // 2. Creek Cottage interior/eaves footprint
+    vec2 cd = p.xz - uCottageCenter.xz;
+    float clx = cd.x * uCottageRot.x - cd.y * uCottageRot.y;
+    float clz = cd.x * uCottageRot.y + cd.y * uCottageRot.x;
+    float inCottage = step(abs(clx), 3.95) * step(abs(clz), 2.85) * step(p.y, uCottageCenter.y + 3.85);
+
+    // 3. Tea Pavilion thatched roof shelter
+    vec2 pd = p.xz - uPavCenter.xz;
+    float plx = pd.x * uPavRot.x - pd.y * uPavRot.y;
+    float plz = pd.x * uPavRot.y + pd.y * uPavRot.x;
+    float inPav = step(abs(plx), 1.95) * step(abs(plz), 1.75) * step(p.y, uPavCenter.y + 3.05);
+
+    return clamp(1.0 - max(inHouse, max(inCottage, inPav)), 0.0, 1.0);
+  }
+`;
+
 const rainVertexShader = /* glsl */ `
   uniform float uTime;
   uniform float uWindStrength;
+  uniform vec3 uFocusPos;
+  ${roofExclusionChunk}
   attribute vec3 aAnchor;
-  attribute vec2 aDims; // x = speed, y = length
+  attribute vec3 aDims; // x = speed, y = length, z = tier (0 = dense local camera tile, 1 = wide full-world curtain)
   attribute float aPhase;
 
   varying vec2 vUv;
@@ -85,28 +120,47 @@ const rainVertexShader = /* glsl */ `
 
   void main() {
     vUv = uv;
-    float fallH = 18.0;
+    float isWide = aDims.z;
+    float fallH = mix(22.0, 28.0, isWide);
+    float yTop = mix(max(16.5, uFocusPos.y + 13.5), 26.5, isWide);
     float speed = aDims.x;
-    float yTop = 14.5;
 
-    // Continuously loop raindrop height inside garden volume
+    // Continuously loop raindrop height across full elevation (creek bed up to hillside orchard!)
     float rawY = aAnchor.y - uTime * speed;
     float y = yTop - mod(yTop - rawY, fallH);
 
     // Subtle wind-driven horizontal slant
     float windTilt = (0.16 + uWindStrength * 0.18);
-    float x = aAnchor.x + (yTop - y) * windTilt * 0.25;
-    float z = aAnchor.z + sin(aPhase + uTime * 0.5) * 0.08;
+    float driftX = (yTop - y) * windTilt * 0.25;
+    float driftZ = sin(aPhase + uTime * 0.5) * 0.08;
+
+    float x;
+    float z;
+    if (isWide < 0.5) {
+      // Local tier: world-locked modulo wrap around active camera/target focus (44m x 44m lush coverage anywhere!)
+      float span = 44.0;
+      float halfSpan = span * 0.5;
+      x = uFocusPos.x + mod(aAnchor.x + driftX - uFocusPos.x + halfSpan, span) - halfSpan;
+      z = uFocusPos.z + mod(aAnchor.z + driftZ - uFocusPos.z + halfSpan, span) - halfSpan;
+    } else {
+      // Wide tier: full-world 124m x 106m curtain covering vegetable garden, playground, house, orchard & overview!
+      float spanX = 124.0;
+      float spanZ = 106.0;
+      x = mod(aAnchor.x + driftX + 3.0 + spanX * 0.5, spanX) - spanX * 0.5 - 3.0;
+      z = mod(aAnchor.z + driftZ + 3.0 + spanZ * 0.5, spanZ) - spanZ * 0.5 - 3.0;
+    }
 
     vec3 center = vec3(x, y, z);
     vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
     vec3 streakDir = normalize(vec3(windTilt, 1.0, 0.06));
 
-    float halfW = 0.011;
+    float halfW = mix(0.0115, 0.0145, isWide);
     float halfL = aDims.y * 0.5;
     vec3 worldPos = center + camRight * (position.x * halfW) + streakDir * (position.y * halfL);
 
-    vFade = smoothstep(-0.3, 1.4, y) * smoothstep(14.5, 11.2, y);
+    float verticalFade = smoothstep(-0.6, 1.2, y) * smoothstep(yTop, yTop - 3.4, y);
+    float shelter = getShelterMask(center);
+    vFade = verticalFade * shelter * mix(1.0, 0.78, isWide);
     gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
   }
 `;
@@ -119,7 +173,7 @@ const rainFragmentShader = /* glsl */ `
   varying float vFade;
 
   void main() {
-    if (uRainOpacity < 0.005) discard;
+    if (uRainOpacity < 0.005 || vFade < 0.005) discard;
     float edgeX = 1.0 - abs(vUv.x * 2.0 - 1.0);
     float edgeY = sin(vUv.y * 3.14159);
     float a = edgeX * edgeY * vFade * uRainOpacity * 0.52;
@@ -134,13 +188,16 @@ const snowVertexShader = /* glsl */ `
   uniform float uTime;
   uniform float uWindStrength;
   uniform float uPixelRatio;
-  attribute vec3 aSeed; // x = speed, y = phase, z = size
+  uniform vec3 uFocusPos;
+  ${roofExclusionChunk}
+  attribute vec4 aSeed; // x = speed, y = phase, z = size, w = tier (0 = dense local tile, 1 = wide world)
 
   varying float vFade;
 
   void main() {
-    float fallH = 16.5;
-    float yTop = 13.5;
+    float isWide = aSeed.w;
+    float fallH = mix(20.0, 26.5, isWide);
+    float yTop = mix(max(15.5, uFocusPos.y + 12.0), 25.5, isWide);
     float speed = aSeed.x;
     float phase = aSeed.y;
 
@@ -148,16 +205,28 @@ const snowVertexShader = /* glsl */ `
     float swirlX = sin(uTime * 0.85 + phase) * 0.55 + uTime * (0.28 + uWindStrength * 0.42);
     float swirlZ = cos(uTime * 0.72 + phase * 1.3) * 0.48 + uTime * 0.12;
 
-    float spanX = 34.0;
-    float spanZ = 34.0;
-    float x = mod(position.x + swirlX + spanX * 0.5, spanX) - spanX * 0.5;
-    float z = mod(position.z + swirlZ + spanZ * 0.5 - 2.0, spanZ) - spanZ * 0.5 - 2.0;
+    float x;
+    float z;
+    if (isWide < 0.5) {
+      float span = 46.0;
+      float halfSpan = span * 0.5;
+      x = uFocusPos.x + mod(position.x + swirlX - uFocusPos.x + halfSpan, span) - halfSpan;
+      z = uFocusPos.z + mod(position.z + swirlZ - uFocusPos.z + halfSpan, span) - halfSpan;
+    } else {
+      float spanX = 124.0;
+      float spanZ = 106.0;
+      x = mod(position.x + swirlX + 3.0 + spanX * 0.5, spanX) - spanX * 0.5 - 3.0;
+      z = mod(position.z + swirlZ + 3.0 + spanZ * 0.5, spanZ) - spanZ * 0.5 - 3.0;
+    }
 
-    vec4 mvPos = modelViewMatrix * vec4(x, y, z, 1.0);
+    vec3 worldPos = vec3(x, y, z);
+    vec4 mvPos = modelViewMatrix * vec4(worldPos, 1.0);
     gl_Position = projectionMatrix * mvPos;
 
-    vFade = smoothstep(-0.2, 0.9, y) * smoothstep(13.5, 10.5, y);
-    gl_PointSize = aSeed.z * uPixelRatio * (16.0 / max(1.5, -mvPos.z));
+    float verticalFade = smoothstep(-0.4, 0.9, y) * smoothstep(yTop, yTop - 3.2, y);
+    vFade = verticalFade * getShelterMask(worldPos);
+    float ptSize = aSeed.z * uPixelRatio * (16.5 / max(1.5, -mvPos.z));
+    gl_PointSize = clamp(ptSize, 1.8 * uPixelRatio, 20.0 * uPixelRatio);
   }
 `;
 
@@ -169,7 +238,7 @@ const snowFragmentShader = /* glsl */ `
   varying float vFade;
 
   void main() {
-    if (uSnowOpacity < 0.005) discard;
+    if (uSnowOpacity < 0.005 || vFade < 0.005) discard;
     vec4 tex = texture2D(uMap, gl_PointCoord);
     float a = tex.a * vFade * uSnowOpacity * 0.92;
     if (a < 0.01) discard;
@@ -184,8 +253,24 @@ export function buildWeatherSystem(pixelRatio = 1) {
   group.name = 'WeatherEffects';
   const rng = createRng(7331);
 
-  // 1. 1,650 GPU-Animated Slanted Rain Streaks (细雨丝)
-  const rainCount = 1650;
+  const wh = LANDMARKS.walkinHouse;
+  const cot = LANDMARKS.cottage;
+  const pav = LANDMARKS.pavilion;
+
+  const sharedShelterUniforms = {
+    uHouseCenter: { value: new THREE.Vector3(wh.x, wh.padY, wh.z) },
+    uHouseRot: { value: new THREE.Vector2(Math.cos(wh.rotY), Math.sin(wh.rotY)) },
+    uCottageCenter: { value: new THREE.Vector3(cot.x, cot.padY, cot.z) },
+    uCottageRot: { value: new THREE.Vector2(Math.cos(cot.rotY), Math.sin(cot.rotY)) },
+    uPavCenter: { value: new THREE.Vector3(pav.x, pav.padY, pav.z) },
+    uPavRot: { value: new THREE.Vector2(Math.cos(pav.rotY), Math.sin(pav.rotY)) },
+    uFocusPos: { value: new THREE.Vector3(0, 2.0, 0) },
+  };
+
+  // 1. 5,200 GPU-Animated Slanted Rain Streaks (2,200 dense focus-tile + 3,000 full-world curtain!)
+  const localRainCount = 2200;
+  const wideRainCount = 3000;
+  const rainCount = localRainCount + wideRainCount;
   const baseQuad = new THREE.PlaneGeometry(2, 2);
   const rainGeo = new THREE.InstancedBufferGeometry();
   rainGeo.index = baseQuad.index;
@@ -193,24 +278,36 @@ export function buildWeatherSystem(pixelRatio = 1) {
   rainGeo.attributes.uv = baseQuad.attributes.uv;
 
   const anchors = new Float32Array(rainCount * 3);
-  const dims = new Float32Array(rainCount * 2);
+  const dims = new Float32Array(rainCount * 3);
   const phases = new Float32Array(rainCount);
 
   for (let i = 0; i < rainCount; i++) {
-    anchors[i * 3] = (rng() - 0.5) * 32;
-    anchors[i * 3 + 1] = rng() * 18.0 - 2.0;
-    anchors[i * 3 + 2] = -18 + rng() * 32;
-    dims[i * 2] = 11.5 + rng() * 5.5;  // fast raindrop speed
-    dims[i * 2 + 1] = 0.45 + rng() * 0.48; // delicate rain streak length
+    const isWide = i >= localRainCount;
+    if (!isWide) {
+      anchors[i * 3] = (rng() - 0.5) * 44;
+      anchors[i * 3 + 1] = rng() * 22.0 - 2.0;
+      anchors[i * 3 + 2] = (rng() - 0.5) * 44;
+      dims[i * 3] = 11.8 + rng() * 5.6;
+      dims[i * 3 + 1] = 0.46 + rng() * 0.48;
+      dims[i * 3 + 2] = 0.0;
+    } else {
+      anchors[i * 3] = (rng() - 0.5) * 124 - 3.0;
+      anchors[i * 3 + 1] = rng() * 28.0 - 1.5;
+      anchors[i * 3 + 2] = (rng() - 0.5) * 106 - 3.0;
+      dims[i * 3] = 12.2 + rng() * 5.8;
+      dims[i * 3 + 1] = 0.56 + rng() * 0.55;
+      dims[i * 3 + 2] = 1.0;
+    }
     phases[i] = rng() * Math.PI * 2;
   }
 
   rainGeo.setAttribute('aAnchor', new THREE.InstancedBufferAttribute(anchors, 3));
-  rainGeo.setAttribute('aDims', new THREE.InstancedBufferAttribute(dims, 2));
+  rainGeo.setAttribute('aDims', new THREE.InstancedBufferAttribute(dims, 3));
   rainGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phases, 1));
   rainGeo.instanceCount = rainCount;
 
   const rainUniforms = {
+    ...sharedShelterUniforms,
     uTime: { value: 0 },
     uWindStrength: { value: 1.0 },
     uRainColor: { value: new THREE.Color('#dde9ee') },
@@ -231,25 +328,40 @@ export function buildWeatherSystem(pixelRatio = 1) {
   rainMesh.renderOrder = 6;
   group.add(rainMesh);
 
-  // 2. 1,350 Swirling Multi-Size Snowflakes (飘雪)
-  const snowCount = 1350;
+  // 2. 4,200 Swirling Multi-Size Snowflakes (1,800 dense focus-tile + 2,400 full-world curtain!)
+  const localSnowCount = 1800;
+  const wideSnowCount = 2400;
+  const snowCount = localSnowCount + wideSnowCount;
   const snowPos = new Float32Array(snowCount * 3);
-  const snowSeeds = new Float32Array(snowCount * 3);
+  const snowSeeds = new Float32Array(snowCount * 4);
   for (let i = 0; i < snowCount; i++) {
-    snowPos[i * 3] = (rng() - 0.5) * 34;
-    snowPos[i * 3 + 1] = rng() * 16.5 - 2.0;
-    snowPos[i * 3 + 2] = (rng() - 0.5) * 34 - 2.0;
-    snowSeeds[i * 3] = 0.72 + rng() * 0.85; // slow buoyant fall speed
-    snowSeeds[i * 3 + 1] = rng() * Math.PI * 2;
-    snowSeeds[i * 3 + 2] = 4.2 + rng() * 7.8; // varied crystal size
+    const isWide = i >= localSnowCount;
+    if (!isWide) {
+      snowPos[i * 3] = (rng() - 0.5) * 46;
+      snowPos[i * 3 + 1] = rng() * 20.0 - 1.5;
+      snowPos[i * 3 + 2] = (rng() - 0.5) * 46;
+      snowSeeds[i * 4] = 0.75 + rng() * 0.85;
+      snowSeeds[i * 4 + 1] = rng() * Math.PI * 2;
+      snowSeeds[i * 4 + 2] = 4.2 + rng() * 7.8;
+      snowSeeds[i * 4 + 3] = 0.0;
+    } else {
+      snowPos[i * 3] = (rng() - 0.5) * 124 - 3.0;
+      snowPos[i * 3 + 1] = rng() * 26.5 - 1.0;
+      snowPos[i * 3 + 2] = (rng() - 0.5) * 106 - 3.0;
+      snowSeeds[i * 4] = 0.78 + rng() * 0.90;
+      snowSeeds[i * 4 + 1] = rng() * Math.PI * 2;
+      snowSeeds[i * 4 + 2] = 5.4 + rng() * 8.6;
+      snowSeeds[i * 4 + 3] = 1.0;
+    }
   }
 
   const snowGeo = new THREE.BufferGeometry();
   snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
-  snowGeo.setAttribute('aSeed', new THREE.BufferAttribute(snowSeeds, 3));
+  snowGeo.setAttribute('aSeed', new THREE.BufferAttribute(snowSeeds, 4));
 
   const snowTex = createSnowflakeTexture();
   const snowUniforms = {
+    ...sharedShelterUniforms,
     uMap: { value: snowTex },
     uTime: { value: 0 },
     uWindStrength: { value: 1.0 },
@@ -271,7 +383,15 @@ export function buildWeatherSystem(pixelRatio = 1) {
   snowPoints.renderOrder = 6;
   group.add(snowPoints);
 
-  function update(elapsed, windStrength, rainOpacity, snowOpacity, tintColor) {
+  function update(elapsed, windStrength, rainOpacity, snowOpacity, tintColor, cameraPos = null, targetPos = null) {
+    if (cameraPos && targetPos) {
+      // Blend toward camera & target so foreground & focal scene always get dense rain/snow at any landmark!
+      const fx = THREE.MathUtils.lerp(cameraPos.x, targetPos.x, 0.45);
+      const fy = THREE.MathUtils.clamp(Math.max(cameraPos.y, targetPos.y), 1.0, 12.0);
+      const fz = THREE.MathUtils.lerp(cameraPos.z, targetPos.z, 0.45);
+      sharedShelterUniforms.uFocusPos.value.set(fx, fy, fz);
+    }
+
     rainUniforms.uTime.value = elapsed;
     rainUniforms.uWindStrength.value = windStrength;
     rainUniforms.uRainOpacity.value = rainOpacity;

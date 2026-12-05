@@ -232,10 +232,20 @@ export function buildAtmosphere(pixelRatio = 1) {
   });
 
   const mistSprites = [];
-  for (let i = 0; i < 18; i++) {
-    const z = -12 - rng() * 22;
-    const cx = getCreekCenterX(z);
-    const x = cx + (rng() - 0.5) * 14;
+  for (let i = 0; i < 24; i++) {
+    let x, z;
+    if (i < 18) {
+      z = -12 - rng() * 22;
+      x = getCreekCenterX(z) + (rng() - 0.5) * 14;
+    } else if (i < 21) {
+      // Distant west valley mist over orchard & behind new house
+      x = -34 + rng() * 18;
+      z = -24 - rng() * 14;
+    } else {
+      // Distant east hillside mist behind vegetable garden
+      x = 20 + rng() * 18;
+      z = -14 - rng() * 16;
+    }
     const y = Math.max(WATER_Y + 0.85, getTerrainHeight(x, z) + 0.85) + rng() * 1.6;
     const sp = new THREE.Sprite(mistBaseMat.clone());
     const sx = 6.5 + rng() * 8.5;
@@ -253,16 +263,26 @@ export function buildAtmosphere(pixelRatio = 1) {
     });
   }
 
-  // 4. Magical Nighttime Fireflies (春夜萤火) drifting above the creek & mossy banks
-  const fireflyCount = 92;
+  // 4. Magical Nighttime Fireflies (春夜萤火) drifting above creek, banks, vegetable garden & house lawns
+  const fireflyCount = 140;
   const ffPos = new Float32Array(fireflyCount * 3);
   const ffPhase = new Float32Array(fireflyCount);
   const ffSize = new Float32Array(fireflyCount);
 
   for (let i = 0; i < fireflyCount; i++) {
-    const z = -14 + rng() * 22;
-    const cx = getCreekCenterX(z);
-    const x = cx + (rng() - 0.5) * 13.5;
+    let x, z;
+    if (i < 92) {
+      z = -14 + rng() * 22;
+      x = getCreekCenterX(z) + (rng() - 0.5) * 13.5;
+    } else if (i < 118) {
+      // West meadow around playground, pet lawn & new house yard
+      x = -36 + rng() * 22;
+      z = -16 + rng() * 26;
+    } else {
+      // East meadow & vegetable garden borders
+      x = 14 + rng() * 20;
+      z = -10 + rng() * 20;
+    }
     const gY = Math.max(WATER_Y, getTerrainHeight(x, z));
     ffPos[i * 3] = x;
     ffPos[i * 3 + 1] = gY + 0.35 + rng() * 2.25;

@@ -80,8 +80,8 @@ const cloudVertexShader = /* glsl */ `
     vUv = uv;
     vThreshold = aThreshold;
 
-    // Smooth horizontal drift wrapping seamlessly across the sky valley (-78..+78)
-    float span = 156.0;
+    // Smooth horizontal drift wrapping seamlessly across the expanded sky valley (-96..+96)
+    float span = 192.0;
     float drift = aOffset.x + uTime * uWindSpeed * (0.45 + fract(aSeed * 3.17) * 0.45);
     float wrappedX = mod(drift + span * 0.5, span) - span * 0.5;
     float bobY = sin(uTime * 0.22 + aSeed * 6.28) * 0.28;
@@ -140,9 +140,9 @@ const cloudFragmentShader = /* glsl */ `
     float edgeMask = smoothstep(0.12, 0.48, tex.a) * (1.0 - smoothstep(0.48, 0.92, tex.a));
     col += uRimColor * (sunAlign * 0.42 + edgeMask * 0.24 * topGrad);
 
-    // Gentle horizon atmospheric blend while keeping billowy cloud silhouettes crisp
+    // Gentle horizon atmospheric blend while keeping billowy cloud silhouettes crisp across expanded valley
     float horizFade = smoothstep(5.5, 14.5, vWorldPos.y);
-    float distFade = 1.0 - smoothstep(78.0, 132.0, length(vWorldPos.xz));
+    float distFade = 1.0 - smoothstep(98.0, 158.0, length(vWorldPos.xz));
     col = mix(uFogColor, col, clamp(0.72 + 0.28 * horizFade, 0.0, 1.0));
 
     float alpha = clamp(tex.a * 1.18, 0.0, 0.96) * uOpacity * covMask * distFade * (0.76 + 0.24 * horizFade);
@@ -185,6 +185,13 @@ export function buildVolumetricClouds() {
     { x: -26, y: 24.5, z: 14, scale: 1.24, puffs: 6, thresh: 0.91 },
     { x: 52, y: 17.5, z: -26, scale: 1.22, puffs: 6, thresh: 0.60 },
     { x: -52, y: 17.5, z: -28, scale: 1.22, puffs: 6, thresh: 0.64 },
+    // Expanded outer-meadow cloud cover over distant vegetable garden, playground, house & orchard
+    { x: -46, y: 20.5, z: -6, scale: 1.28, puffs: 6, thresh: 0.56 },
+    { x: 46, y: 20.0, z: -4, scale: 1.26, puffs: 6, thresh: 0.58 },
+    { x: -44, y: 22.5, z: 18, scale: 1.25, puffs: 6, thresh: 0.72 },
+    { x: 44, y: 22.0, z: 18, scale: 1.25, puffs: 6, thresh: 0.74 },
+    { x: -16, y: 23.0, z: -38, scale: 1.32, puffs: 7, thresh: 0.68 },
+    { x: 18, y: 23.5, z: -42, scale: 1.32, puffs: 7, thresh: 0.70 },
   ];
 
   // Expand formations into layered overlapping volumetric cloud puffs

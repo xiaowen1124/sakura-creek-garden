@@ -1360,18 +1360,18 @@ export function buildGardenWildlife({
   // F. SPAWN 6 REALISTIC JAPANESE GARDEN SONGBIRDS
   //    (Kingfisher + 2 Japanese White-eyes + 2 Tree Sparrows + 1 Soaring Bird)
   // ==========================================================================
-  // Pick true branch perches from hero foreground-left sakura & cottage-side sakura
+  // Pick true branch perches from hero foreground-left sakura & far-right pavilion sakura
   const leftSakuraPerches = branchPerches
-    .filter((b) => b.treeX < -4.0 && b.pos.y > 2.4 && b.pos.y < 5.0)
+    .filter((b) => b.treeX > -7.5 && b.treeX < -4.0 && b.pos.y > 2.4 && b.pos.y < 5.0)
     .sort((a, b) => a.pos.y - b.pos.y);
-  const midSakuraPerches = branchPerches
-    .filter((b) => b.treeX > 1.5 && b.treeX < 6.0 && b.pos.y > 2.3 && b.pos.y < 5.2)
+  const rightSakuraPerches = branchPerches
+    .filter((b) => b.treeX > 10.0 && b.treeX < 16.0 && b.pos.y > 2.4 && b.pos.y < 5.6)
     .sort((a, b) => a.pos.y - b.pos.y);
 
   const fallbackLeftBranchA = new THREE.Vector3(-3.7, 3.6, 1.35);
   const fallbackLeftBranchB = new THREE.Vector3(-4.4, 4.1, 0.45);
-  const fallbackMidBranchA = new THREE.Vector3(3.1, 3.5, -4.4);
-  const fallbackMidBranchB = new THREE.Vector3(2.6, 3.9, -5.2);
+  const bridgeRightPostPerch = new THREE.Vector3(1.94, getBridgeDeckY(1.94) + 1.245, -1.00);
+  const fallbackRightBranch = new THREE.Vector3(12.2, 4.1, 2.2);
 
   const leftLanternPerch = lanternPerches[0] || new THREE.Vector3(LANDMARKS.lanternLeft.x, 1.95, LANDMARKS.lanternLeft.z);
   const rightLanternPerch = lanternPerches[1] || new THREE.Vector3(LANDMARKS.lanternRight.x, 1.92, LANDMARKS.lanternRight.z);
@@ -1435,15 +1435,15 @@ export function buildGardenWildlife({
       restMax: 12,
       flightArc: 0.55,
     },
-    // 5. Japanese White-eye (绣眼鸟) moving between cottage-side Sakura & right stone lantern
+    // 5. Japanese White-eye (绣眼鸟) moving between right stone lantern, bridge post & pavilion-side Sakura
     {
       species: 'mejiro',
       scale: 1.02,
       role: 'perchHopper',
       perches: [
         { pos: rightLanternPerch, lookYaw: -0.95 },
-        { pos: midSakuraPerches[0]?.pos.clone() || fallbackMidBranchA, lookYaw: -1.1 },
-        { pos: midSakuraPerches[1]?.pos.clone() || fallbackMidBranchB, lookYaw: -0.5 },
+        { pos: bridgeRightPostPerch, lookYaw: -1.1 },
+        { pos: rightSakuraPerches[0]?.pos.clone() || fallbackRightBranch, lookYaw: -1.6 },
       ],
       restMin: 7,
       restMax: 13,

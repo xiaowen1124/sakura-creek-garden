@@ -334,8 +334,8 @@ export const CAMERA_VIEWS = {
   },
   house: {
     label: '小屋',
-    pos: [-20.2, 6.75, 2.15],
-    target: [-24.8, 3.55, -10.4],
+    pos: [-20.8, 5.45, -2.4],
+    target: [-26.6, 3.85, -11.4],
   },
   overview: {
     label: '全庭',

@@ -712,8 +712,8 @@ export function buildTreesAndShrubs(foliageUniforms, envUniforms) {
   const sakuraSpecs = [
     // Iconic foreground-left grand sakura arching over the red arched bridge
     { x: -5.65, z: 2.05, scale: 1.18, leanX: 1.15, leanZ: -0.35, hasRoots: true },
-    // Midground cottage-side sakura (z = -5.4 keeps >3.7m clear of cottage front at z = -9.2!)
-    { x: 3.85, z: -5.35, scale: 0.98, leanX: -0.78, leanZ: 0.22, hasRoots: true },
+    // Relocated flowering sakura gracing the open sunlit lawn beside the new Walk-in House (clear of house walls & orchard!)
+    { x: -34.4, z: -10.8, scale: 1.02, leanX: -0.68, leanZ: 0.42, hasRoots: true },
     // Far-right sakura rising behind the tea pavilion & bamboo fence (clear of pavilion roof!)
     { x: 13.5, z: 2.35, scale: 1.04, leanX: -0.22, leanZ: -0.10, hasRoots: false },
     // Upstream left-bank sakura reflecting into the upstream creek bend
@@ -932,6 +932,7 @@ export function buildTreesAndShrubs(foliageUniforms, envUniforms) {
     { x: -0.45, z: -8.65, r: 0.68, bloom: true },
     { x: 6.45, z: -8.95, r: 0.86, bloom: false },
     { x: 10.65, z: -3.25, r: 0.92, bloom: false },
+    { x: -35.2, z: -9.8, r: 0.78, bloom: true },
   ];
 
   const shrubGeo = createVolumetricFoliageClusterGeo(0.55, 0.72, 0.14);

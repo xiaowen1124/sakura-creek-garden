@@ -610,45 +610,61 @@ function createYierSignatureCollar(collarMat, headY = 1.075) {
     seamNy[iu] = (lo + hi) * 0.5;
   }
 
-  // Construct a smooth closed conformal fabric band hugging the exact neck/torso surface
+  // Construct a smooth closed conformal fabric collar hugging the neck/chest flush below
+  // AND sheathing the entire upper torso neck dome inside the head so head tilts/nods/runs NEVER expose white neck!
   const positions = [];
   const uvs = [];
   const indices = [];
+  const domeRings = 6;
+  const bandRings = 12;
+  const totalV = domeRings + bandRings;
 
-  for (let iv = 0; iv <= segV; iv++) {
-    const v = iv / segV; // 0 = upper edge tucked snugly inside chin crease, 1 = lower rim melting into chest
-    // Rounded cloth cross-section: zero gap on top & bottom edges, snug 15.5mm thickness clearing plush fur cleanly
-    const thickness =
-      v <= 0.02 || v >= 0.98
-        ? -0.008
-        : 0.0155 * Math.pow(Math.sin(v * Math.PI), 0.36);
+  for (let iv = 0; iv <= totalV; iv++) {
+    const isUpperDome = iv <= domeRings;
+    let thickness;
+    if (isUpperDome) {
+      const uDome = iv / domeRings; // 0 = top pole of torso inside head, 1 = just inside chin crease
+      thickness = iv === 0 ? 0.004 : THREE.MathUtils.lerp(0.014, 0.017, uDome);
+    } else {
+      const wBand = (iv - domeRings) / bandRings; // 0 = chin crease -> 1 = lower chest rim
+      thickness =
+        iv >= totalV
+          ? -0.008
+          : 0.017 * Math.pow(Math.sin((0.18 + wBand * 0.82) * Math.PI), 0.36);
+    }
 
     for (let iu = 0; iu <= segU; iu++) {
       const a = (iu / segU) * Math.PI * 2;
       const sinA = Math.sin(a);
       const frontFocus = Math.pow(Math.max(0, sinA), 1.35);
 
-      // Top edge rises slightly inside chin so head tilts never expose a gap;
-      // bottom edge forms a crisp, subtle U-curve hugging the collarbone like the reference drawing
-      const nyTop = Math.min(0.88, seamNy[iu] + 0.085);
+      const nyCrease = Math.min(0.86, seamNy[iu] + 0.035);
       const nyBot = seamNy[iu] - (0.062 + 0.072 * frontFocus);
-      const ny = THREE.MathUtils.lerp(nyTop, nyBot, v);
-      const rH = Math.sqrt(Math.max(0.01, 1 - ny * ny));
+      let ny;
+      if (isUpperDome) {
+        const uDome = iv / domeRings;
+        ny = THREE.MathUtils.lerp(0.992, nyCrease, uDome);
+      } else {
+        const wBand = (iv - domeRings) / bandRings;
+        ny = THREE.MathUtils.lerp(nyCrease, nyBot, wBand);
+      }
 
+      const rH = Math.sqrt(Math.max(0.008, 1 - ny * ny));
       evaluateTorsoPoint(Math.cos(a) * rH, ny, sinA * rH, tmp);
 
-      // Push strictly along outward horizontal normal of torso so scarf clings snugly with uniform thickness
+      // Push strictly along outward horizontal normal of torso so scarf clings snugly & clears 13mm white plush fur
       const horizLen = Math.hypot(tmp.x, tmp.z) || 1;
       const ox = (tmp.x / horizLen) * thickness;
       const oz = (tmp.z / horizLen) * thickness;
+      const oy = iv === 0 ? 0.010 : 0.0;
 
-      positions.push(tmp.x + ox, tmp.y, tmp.z + oz);
-      uvs.push((iu / segU) * 4.0, v);
+      positions.push(tmp.x + ox, tmp.y + oy, tmp.z + oz);
+      uvs.push((iu / segU) * 4.0, iv / totalV);
     }
   }
 
   const stride = segU + 1;
-  for (let iv = 0; iv < segV; iv++) {
+  for (let iv = 0; iv < totalV; iv++) {
     for (let iu = 0; iu < segU; iu++) {
       const a = iv * stride + iu;
       const b = a + 1;
@@ -701,13 +717,145 @@ function createYierSignatureCollar(collarMat, headY = 1.075) {
 }
 
 /**
+ * Sculpted tiny 3D heart bag charm symbolizing 一二 & 布布's matching couple bags (情侣包)!
+ */
+function createMiniHeartCharm(colorHex) {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -0.016);
+  shape.bezierCurveTo(-0.022, -0.002, -0.022, 0.018, -0.009, 0.018);
+  shape.bezierCurveTo(-0.002, 0.018, 0, 0.010, 0, 0.007);
+  shape.bezierCurveTo(0, 0.010, 0.002, 0.018, 0.009, 0.018);
+  shape.bezierCurveTo(0.022, 0.018, 0.022, -0.002, 0, -0.016);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.008,
+    bevelEnabled: true,
+    bevelThickness: 0.003,
+    bevelSize: 0.0025,
+    bevelSegments: 2,
+  });
+  geo.center();
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: colorHex,
+    roughness: 0.34,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.2,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  return mesh;
+}
+
+/**
+ * Conformal flush-fitting matching couple crossbody mini satchel (情侣斜挎包):
+ * - Yier (白熊): Pastel sakura-pink satchel on her left hip with a tiny sky-blue couple heart charm!
+ * - Bubu (棕熊): Pastel sky-blue satchel on his right hip with a tiny sakura-pink couple heart charm!
+ * Mirrored symmetrically so both bags sit cleanly on their outer hips when cuddling side-by-side!
+ */
+function createCoupleSatchel({ isYier }) {
+  const satchelGroup = new THREE.Group();
+  satchelGroup.name = isYier ? 'YierCoupleBag' : 'BubuCoupleBag';
+
+  const primaryHex = isYier ? '#f7a6bc' : '#9ad8f0';
+  const sheenHex = isYier ? '#ffe2ec' : '#dcf4ff';
+  const charmHex = isYier ? '#9ad8f0' : '#f7a6bc';
+  const sideSign = isYier ? -1 : 1; // Yier: right shoulder (+X) -> left hip (-X); Bubu: left shoulder (-X) -> right hip (+X)
+
+  const strapMat = new THREE.MeshPhysicalMaterial({
+    color: primaryHex,
+    roughness: 0.74,
+    sheen: 0.48,
+    sheenColor: sheenHex,
+  });
+
+  const strapPts = [];
+  const segs = 44;
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    const cx = Math.cos(a);
+    const cz = Math.sin(a);
+    // Keep Yier's strap cleanly tucked under her collar scarf & bow-tie while hugging both torsos flush!
+    const ny = isYier
+      ? THREE.MathUtils.clamp(cx * 0.46 - 0.05, -0.78, 0.41)
+      : THREE.MathUtils.clamp(-cx * 0.54 + 0.01, -0.78, 0.52);
+    const rH = Math.sqrt(Math.max(0.01, 1 - ny * ny));
+    const p = evaluateTorsoPoint(cx * rH, ny, cz * rH, new THREE.Vector3());
+    p.x *= 1.032;
+    p.z *= 1.036;
+    strapPts.push(p);
+  }
+  const strapCurve = new THREE.CatmullRomCurve3(strapPts, true);
+  const strapMesh = new THREE.Mesh(new THREE.TubeGeometry(strapCurve, 56, 0.0155, 8, true), strapMat);
+  strapMesh.castShadow = true;
+  satchelGroup.add(strapMesh);
+
+  // Cute rounded couple mini satchel resting snugly on the outer hip
+  const hipAnchor = evaluateTorsoPoint(sideSign * 0.84, -0.43, 0.34, new THREE.Vector3());
+  const bagGroup = new THREE.Group();
+  bagGroup.position.set(hipAnchor.x + sideSign * 0.042, hipAnchor.y, hipAnchor.z + 0.032);
+  bagGroup.rotation.set(0.08, sideSign * 0.55, -sideSign * 0.14);
+
+  const bagMat = new THREE.MeshPhysicalMaterial({
+    color: primaryHex,
+    roughness: 0.46,
+    sheen: 0.52,
+    sheenColor: sheenHex,
+  });
+  const trimMat = new THREE.MeshPhysicalMaterial({
+    color: '#fff8ec',
+    roughness: 0.52,
+  });
+  const claspMat = new THREE.MeshPhysicalMaterial({
+    color: '#fae08a',
+    roughness: 0.34,
+    clearcoat: 0.48,
+  });
+
+  const pouchGeo = new THREE.SphereGeometry(0.084, 20, 16);
+  pouchGeo.scale(1.12, 0.92, 0.62);
+  const pouch = new THREE.Mesh(pouchGeo, bagMat);
+  pouch.castShadow = true;
+  bagGroup.add(pouch);
+
+  const flap = new THREE.Mesh(new THREE.SphereGeometry(0.074, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), bagMat);
+  flap.scale.set(1.16, 0.62, 0.68);
+  flap.position.set(0, 0.025, 0.008);
+  bagGroup.add(flap);
+
+  // Delicate cream piping along satchel flap seam
+  const flapTrim = new THREE.Mesh(new THREE.TorusGeometry(0.076, 0.006, 8, 24, Math.PI), trimMat);
+  flapTrim.scale.set(1.06, 0.58, 0.66);
+  flapTrim.rotation.set(Math.PI * 0.42, 0, Math.PI);
+  flapTrim.position.set(0, 0.024, 0.012);
+  bagGroup.add(flapTrim);
+
+  // Warm cream-yellow button clasp centered on front flap
+  const button = new THREE.Mesh(new THREE.SphereGeometry(0.019, 12, 10), claspMat);
+  button.scale.set(1.2, 0.9, 0.55);
+  button.position.set(0, 0.005, 0.054);
+  bagGroup.add(button);
+
+  // Partner-colored mini 3D heart charm hanging on outer corner (pink charm on blue bag, blue charm on pink bag!)
+  const charm = createMiniHeartCharm(charmHex);
+  charm.position.set(sideSign * 0.058, -0.012, 0.046);
+  charm.rotation.set(0.05, sideSign * 0.25, -sideSign * 0.16);
+  bagGroup.add(charm);
+
+  satchelGroup.add(bagGroup);
+  return satchelGroup;
+}
+
+/**
  * Optional Reference-Matched Accessories (toggled by "配饰"):
- * - Bubu: Conformal flush-fitting sky-blue & cream diagonal crossbody mini satchel/canteen (Images 3 & 4!)
- * - Yier: Cute tiny pastel-green lucky sprout on her crown!
+ * - Both 一二 & 布布 wear mirrored matching pastel couple crossbody satchels (情侣包)!
+ * - Yier also sports her cute tiny pastel-green lucky sprout on her crown!
  */
 function createReferenceAccessories({ isYier }) {
   const accGroup = new THREE.Group();
   accGroup.name = 'AccessoriesGroup';
+
+  // Matching couple crossbody bag on BOTH Yier & Bubu
+  accGroup.add(createCoupleSatchel({ isYier }));
 
   if (isYier) {
     const sproutGroup = new THREE.Group();
@@ -745,70 +893,6 @@ function createReferenceAccessories({ isYier }) {
 
     sproutGroup.add(leaf1, leaf2);
     accGroup.userData.headAttachment = sproutGroup;
-  } else {
-    // Conformal diagonal strap computed DIRECTLY on the exact sculpted torso surface — ZERO floating gap!
-    const strapMat = new THREE.MeshPhysicalMaterial({
-      color: '#9ad8f0',
-      roughness: 0.78,
-      sheen: 0.45,
-      sheenColor: '#d8f2fc'
-    });
-
-    const strapPts = [];
-    const segs = 40;
-    for (let i = 0; i < segs; i++) {
-      const a = (i / segs) * Math.PI * 2;
-      // Diagonal loop tilted cleanly from left shoulder (-x, +y) down to right hip (+x, -y)
-      const cx = Math.cos(a);
-      const cz = Math.sin(a);
-      const ny = THREE.MathUtils.clamp(-cx * 0.56 + 0.02, -0.78, 0.54);
-      const rH = Math.sqrt(Math.max(0.01, 1 - ny * ny));
-      const p = evaluateTorsoPoint(cx * rH, ny, cz * rH, new THREE.Vector3());
-      // Hug tightly just outside longer chubby plush fur surface
-      p.x *= 1.028;
-      p.z *= 1.032;
-      strapPts.push(p);
-    }
-    const strapCurve = new THREE.CatmullRomCurve3(strapPts, true);
-    const strapMesh = new THREE.Mesh(new THREE.TubeGeometry(strapCurve, 56, 0.015, 8, true), strapMat);
-    strapMesh.castShadow = true;
-    accGroup.add(strapMesh);
-
-    // Cute rounded pastel sky-blue mini satchel bag with yellow flap clasp resting snugly at Bubu's right hip (Image 4!)
-    const hipAnchor = evaluateTorsoPoint(0.84, -0.42, 0.34, new THREE.Vector3());
-    const bagGroup = new THREE.Group();
-    bagGroup.position.set(hipAnchor.x + 0.04, hipAnchor.y, hipAnchor.z + 0.03);
-    bagGroup.rotation.set(0.08, 0.55, -0.14);
-
-    const bagMat = new THREE.MeshPhysicalMaterial({
-      color: '#9ad8f0',
-      roughness: 0.48,
-      sheen: 0.5,
-      sheenColor: '#dcf4ff'
-    });
-    const claspMat = new THREE.MeshPhysicalMaterial({
-      color: '#fae08a',
-      roughness: 0.36,
-      clearcoat: 0.45
-    });
-
-    const pouchGeo = new THREE.SphereGeometry(0.082, 20, 16);
-    pouchGeo.scale(1.12, 0.92, 0.62);
-    const pouch = new THREE.Mesh(pouchGeo, bagMat);
-    pouch.castShadow = true;
-    bagGroup.add(pouch);
-
-    const flap = new THREE.Mesh(new THREE.SphereGeometry(0.072, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), bagMat);
-    flap.scale.set(1.16, 0.62, 0.68);
-    flap.position.set(0, 0.025, 0.008);
-    bagGroup.add(flap);
-
-    const button = new THREE.Mesh(new THREE.SphereGeometry(0.019, 12, 10), claspMat);
-    button.scale.set(1.2, 0.9, 0.55);
-    button.position.set(0, 0.006, 0.052);
-    bagGroup.add(button);
-
-    accGroup.add(bagGroup);
   }
 
   return accGroup;
@@ -1079,11 +1163,17 @@ function buildBearCharacter({
   const leftLegPivot = buildLeg(-1);
   const rightLegPivot = buildLeg(1);
 
-  // 5. Iconic Chubby Mochi Head sitting right on the longer plump torso (head center y = 1.075!)
+  // 5. Anatomical Neck Joint + Iconic Chubby Mochi Head (head pivots right at the collar crease so scarf NEVER gaps!)
+  const neckPivot = new THREE.Group();
+  neckPivot.name = `${id}_NeckPivot`;
+  neckPivot.position.set(0, 0.665, 0.01);
+  neckPivot.rotation.order = 'YXZ';
+  bouncePivot.add(neckPivot);
+
   const headPivot = new THREE.Group();
   headPivot.name = `${id}_HeadPivot`;
-  headPivot.position.set(0, 1.075, 0.01);
-  bouncePivot.add(headPivot);
+  headPivot.position.set(0, 0.410, 0.0); // 0.665 + 0.410 = 1.075 exact neutral head center!
+  neckPivot.add(headPivot);
 
   const headMesh = new THREE.Mesh(shared.headGeo, furMat);
   headMesh.castShadow = true;
@@ -1355,6 +1445,7 @@ function buildBearCharacter({
     root,
     bouncePivot,
     bodyGroup,
+    neckPivot,
     headPivot,
     leftEarPivot,
     rightEarPivot,

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  LANDMARKS,
   WATER_Y,
   createRng,
   getCreekCenterX,
@@ -273,7 +274,14 @@ export function buildSakuraPetalSystem(petalSpawnZones) {
         p.rz += (p.vrz + flutterCos * 1.2) * dt;
 
         const floorY = Math.max(WATER_Y + 0.04, getTerrainHeight(p.x, p.z) + 0.05);
-        if (p.y <= floorY || p.x > 16 || p.x < -16 || p.z > 15 || p.z < -22) {
+        // Keep falling petals from drifting indoors through the Walk-in House walls/roof
+        const wh = LANDMARKS.walkinHouse;
+        const hdx = p.x - wh.x;
+        const hdz = p.z - wh.z;
+        const hlx = hdx * Math.cos(wh.rotY) - hdz * Math.sin(wh.rotY);
+        const hlz = hdx * Math.sin(wh.rotY) + hdz * Math.cos(wh.rotY);
+        const insideHouse = Math.abs(hlx) < 5.0 && Math.abs(hlz) < 4.1 && p.y < wh.padY + 4.5;
+        if (insideHouse || p.y <= floorY || p.x > 38 || p.x < -46 || p.z > 24 || p.z < -36) {
           resetFallingPetal(p, false);
         }
 

@@ -921,7 +921,15 @@ function animate(nowMs) {
     audio.playBambooKnock();
   });
   petals.update(dt, elapsed, effectiveWind, userPetalDensity);
-  weatherFx.update(elapsed, effectiveWind, curEnv.rainStrength, curEnv.snowStrength, curEnv.precipTint);
+  weatherFx.update(
+    elapsed,
+    effectiveWind,
+    curEnv.rainStrength,
+    curEnv.snowStrength,
+    curEnv.precipTint,
+    camera.position,
+    controls.target
+  );
   atmosphere.update(elapsed, curEnv.mistColor, curEnv.mistOpacity);
   vegGarden.update(elapsed, effectiveWind, curEnv.lanternIntensity, curEnv.lanternGlow);
   playground.update(elapsed, effectiveWind, curEnv.lanternIntensity, curEnv.lanternGlow);
