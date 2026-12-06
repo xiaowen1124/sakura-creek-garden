@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LANDMARKS, createRng, getTerrainHeight } from './layout.js';
 import { createSoftMistTexture, createWoodTextures } from '../textures/materialTextures.js';
 import { applySnowCapShader } from './weather.js';
+import { batchStaticMeshes } from './perfUtils.js';
 
 // Procedural dark furrowed loamy soil texture + bump map for authentic tilled vegetable beds
 function createTilledSoilTextures() {
@@ -396,8 +397,6 @@ export function buildVegetableGarden(envUniforms) {
   const gateLanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.14, 4), slateRoofMat);
   gateLanternCap.rotation.y = Math.PI * 0.25;
   gateLanternCap.position.set(gateX + 1.18, 2.58, gateZ);
-  const gateLight = new THREE.PointLight('#ffac4a', 0, 12.0, 1.65);
-  gateLight.position.set(gateX + 1.18, 2.42, gateZ);
   const gateHalo = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: haloTex,
@@ -410,7 +409,7 @@ export function buildVegetableGarden(envUniforms) {
   );
   gateHalo.position.set(gateX + 1.18, 2.42, gateZ);
   gateHalo.scale.set(1.65, 1.65, 1);
-  farmGroup.add(gateLanternBox, gateLanternCap, gateLight, gateHalo);
+  farmGroup.add(gateLanternBox, gateLanternCap, gateHalo);
 
   // 3. Helper to build a raised cedar-framed tilled vegetable bed
   const buildRaisedBed = (cx, cz, w, d) => {
@@ -777,6 +776,7 @@ export function buildVegetableGarden(envUniforms) {
 
   // 5. Animated Countryside Straw Scarecrow (稻草人) keeping watch over the beds!
   const scarecrow = createScarecrow(darkTimberMat, bambooMat, envUniforms);
+  scarecrow.group.userData.noMerge = true;
   scarecrow.group.position.set(-1.35, 0.04, 0.15);
   scarecrow.group.rotation.y = -0.52;
   farmGroup.add(scarecrow.group);
@@ -800,6 +800,9 @@ export function buildVegetableGarden(envUniforms) {
     root.add(stone);
   }
 
+  // Collapse ~300 static fence, bed, shed, crop & stepping-stone meshes into ~18 merged draw calls!
+  batchStaticMeshes(root);
+
   function update(elapsed, windStrength = 1.0, lanternIntensity = 0.0, lanternGlow = 0.12) {
     // Gentle breeze rustling the scarecrow's kimono sleeves & hat sway
     const sway = Math.sin(elapsed * 2.1) * 0.04 * (0.5 + windStrength * 0.5);
@@ -810,7 +813,6 @@ export function buildVegetableGarden(envUniforms) {
     // Warm farm gate lantern glow at Dusk & Night
     lanternGlowMat.emissiveIntensity = lanternGlow;
     const flicker = 1.0 + Math.sin(elapsed * 5.8) * 0.04;
-    gateLight.intensity = lanternIntensity * 0.85 * flicker;
     gateHalo.material.opacity = lanternIntensity > 0.05 ? Math.min(0.56, (lanternIntensity / 4.2) * 0.48 * flicker) : 0;
   }
 

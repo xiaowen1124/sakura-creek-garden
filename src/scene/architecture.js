@@ -8,6 +8,7 @@ import {
   createWoodTextures,
 } from '../textures/materialTextures.js';
 import { applySnowCapShader } from './weather.js';
+import { batchStaticMeshes } from './perfUtils.js';
 
 // Shared curve for the arched red bridge (溪桥)
 export function getBridgeDeckY(x) {
@@ -759,14 +760,8 @@ function buildTeaPavilion(materials) {
     steamSprites.push({ sprite: sp, phase: s * 0.25 });
   }
 
-  // Soft warm hanging pavilion lantern light for Dusk & Night ambiance
-  const pavLight = new THREE.PointLight('#ffaa58', 0, 7.5, 1.8);
-  pavLight.position.set(0, beamY - 0.18, 0.05);
-  group.add(pavLight);
-
   return {
     group,
-    pavLight,
     updateSteam(elapsed) {
       for (const st of steamSprites) {
         const life = (elapsed * 0.26 + st.phase) % 1.0;
@@ -891,13 +886,13 @@ export function buildArchitecture(envUniforms) {
   const pavilion = buildTeaPavilion(materials);
 
   root.add(bridge, cottage.group, pavilion.group);
+  batchStaticMeshes(root);
 
   return {
     group: root,
     shojiMaterials: [shojiMat, shojiSmallMat],
     interiorLight: cottage.interiorLight,
     shojiHalo: cottage.shojiHalo,
-    pavilionLight: pavilion.pavLight,
     update(elapsed) {
       pavilion.updateSteam(elapsed);
     },

@@ -63,7 +63,7 @@ const waterFragmentShader = /* glsl */ `
     float v = 0.0;
     float a = 0.5;
     mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
       v += a * vnoise(p);
       p = rot * p * 2.05;
       a *= 0.5;
@@ -94,12 +94,11 @@ const waterFragmentShader = /* glsl */ `
     float w = (fbm(p1) - 0.5) * 0.055 + (fbm(p2) - 0.5) * 0.026;
     w += sin(xz.x * 2.9 - xz.y * 1.6 + uTime * 1.6) * 0.008;
 
-    // Dense overlapping raindrop ripples across the stream when raining
+    // Dense overlapping raindrop ripples across the stream when raining (2 tuned layers for crisp look + fast GPU!)
     if (uRainStrength > 0.01) {
-      float r1 = rainRippleLayer(xz, 0.95, 0.92);
-      float r2 = rainRippleLayer(xz + vec2(3.7, 5.1), 1.42, 1.15);
-      float r3 = rainRippleLayer(xz + vec2(-6.2, 2.4), 1.88, 1.38);
-      w += (r1 + r2 * 0.8 + r3 * 0.6) * uRainStrength * 0.032;
+      float r1 = rainRippleLayer(xz, 0.98, 0.94);
+      float r2 = rainRippleLayer(xz + vec2(3.7, 5.1), 1.56, 1.24);
+      w += (r1 + r2 * 0.82) * uRainStrength * 0.036;
     }
 
     // Expanding concentric interactive ripples
@@ -221,8 +220,8 @@ export function createCreekWater(renderer) {
   geo.setAttribute('aBankEdge', new THREE.Float32BufferAttribute(bankEdges, 1));
   geo.setIndex(indices);
 
-  // Real-time planar reflection render target (UnsignedByteType for universal WebGL2 compatibility)
-  const reflSize = 768;
+  // Real-time planar reflection render target (512x512 wavy-distorted reflection cuts GPU fill-rate by 56%!)
+  const reflSize = 512;
   const renderTarget = new THREE.WebGLRenderTarget(reflSize, reflSize, {
     type: THREE.UnsignedByteType,
     minFilter: THREE.LinearFilter,
@@ -276,10 +275,26 @@ export function createCreekWater(renderer) {
   const view = new THREE.Vector3();
   const target = new THREE.Vector3();
   const q = new THREE.Vector4();
+  const frustum = new THREE.Frustum();
+  const projScreenMat = new THREE.Matrix4();
+  const waterBounds = new THREE.Box3(
+    new THREE.Vector3(-11.0, WATER_Y - 0.5, -36.0),
+    new THREE.Vector3(7.0, WATER_Y + 0.5, 26.0)
+  );
+  let reflFrame = 0;
 
-  function updateReflection(scene, camera) {
+  function updateReflection(scene, camera, hideObjects = null, forceUpdate = false) {
     cameraWorldPos.setFromMatrixPosition(camera.matrixWorld);
-    if (cameraWorldPos.y <= WATER_Y + 0.05) return;
+    if (cameraWorldPos.y <= WATER_Y + 0.05) return false;
+
+    // Skip reflection pass completely when the creek is outside the camera frustum (e.g. house, playground, veg garden!)
+    projScreenMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(projScreenMat);
+    if (!frustum.intersectsBox(waterBounds)) return false;
+
+    // Update wavy water reflection at half-rate (30Hz) unless forced on initial frame / fast camera fly
+    reflFrame++;
+    if (!forceUpdate && (reflFrame & 1) === 1) return false;
 
     view.subVectors(reflectorWorldPos, cameraWorldPos);
     view.reflect(normal).negate();
@@ -339,19 +354,42 @@ export function createCreekWater(renderer) {
 
     const prevTarget = renderer.getRenderTarget();
     const prevShadowAuto = renderer.shadowMap.autoUpdate;
+    const prevShadowNeeds = renderer.shadowMap.needsUpdate;
     const prevToneMapping = renderer.toneMapping;
+
+    // Temporarily hide distant/micro/transparent objects invisible in wavy creek reflections
+    const savedVis = [];
+    if (hideObjects && hideObjects.length > 0) {
+      for (let i = 0; i < hideObjects.length; i++) {
+        const obj = hideObjects[i];
+        if (obj) {
+          savedVis.push(obj.visible);
+          obj.visible = false;
+        } else {
+          savedVis.push(false);
+        }
+      }
+    }
 
     mesh.visible = false;
     renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = false;
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.setRenderTarget(renderTarget);
     renderer.clear();
     renderer.render(scene, virtualCamera);
 
-    renderer.setRenderTarget(prevTarget);
-    renderer.shadowMap.autoUpdate = prevShadowAuto;
-    renderer.toneMapping = prevToneMapping;
     mesh.visible = true;
+    if (hideObjects && hideObjects.length > 0) {
+      for (let i = 0; i < hideObjects.length; i++) {
+        if (hideObjects[i]) hideObjects[i].visible = savedVis[i];
+      }
+    }
+    renderer.shadowMap.autoUpdate = prevShadowAuto;
+    renderer.shadowMap.needsUpdate = prevShadowNeeds;
+    renderer.toneMapping = prevToneMapping;
+    renderer.setRenderTarget(prevTarget);
+    return true;
   }
 
   function addRipple(x, z, amplitude = 1.0) {

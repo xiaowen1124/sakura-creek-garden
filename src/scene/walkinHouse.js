@@ -7,6 +7,7 @@ import {
   createWoodTextures,
 } from '../textures/materialTextures.js';
 import { applySnowCapShader } from './weather.js';
+import { batchStaticMeshes } from './perfUtils.js';
 
 // Warm honey-oak hardwood plank flooring texture for the cozy interior
 function createHardwoodFloorTexture() {
@@ -217,7 +218,7 @@ export function buildWalkinHouse(envUniforms) {
   const sageFabricMat = new THREE.MeshStandardMaterial({ color: '#78967c', roughness: 0.88 });
   const coralPillowMat = new THREE.MeshStandardMaterial({ color: '#d4745c', roughness: 0.86 });
   const mustardMat = new THREE.MeshStandardMaterial({ color: '#dfb04c', roughness: 0.84 });
-  const creamApplianceMat = new THREE.MeshPhysicalMaterial({ color: '#f3ebd8', roughness: 0.26, clearcoat: 0.65 });
+  const creamApplianceMat = new THREE.MeshStandardMaterial({ color: '#f3ebd8', roughness: 0.28, metalness: 0.08 });
   const foliageGreenMat = new THREE.MeshStandardMaterial({ color: '#4c7c3e', roughness: 0.72 });
   const lampShadeMat = new THREE.MeshStandardMaterial({
     color: '#fff3d6',
@@ -388,6 +389,7 @@ export function buildWalkinHouse(envUniforms) {
 
   const doorPivot = new THREE.Group();
   doorPivot.name = 'HouseFrontDoorPivot';
+  doorPivot.userData.noMerge = true;
   doorPivot.position.set(-1.02, floorY, fZ - 0.02);
   const doorW = 1.34;
   const doorH = 2.28;
@@ -514,6 +516,7 @@ export function buildWalkinHouse(envUniforms) {
   // =========================================================================
   // 4. FULLY FURNISHED INTERIOR (客厅 · 厨餐 · 卧室 · 书房与玄关)
   // =========================================================================
+  const shellChildCount = house.children.length;
   const fy = floorY + 0.04; // Exact interior hardwood floor top Y
 
   // --- ZONE A: COZY LIVING ROOM (客厅: x ∈ [-4.5, -1.0], z ∈ [-0.2, +3.3]) ---
@@ -551,8 +554,10 @@ export function buildWalkinHouse(envUniforms) {
   const flameInnerMat = new THREE.MeshBasicMaterial({ color: '#ffe074', transparent: true, opacity: 0.94 });
   const flameOuter = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.44, 7), flameOuterMat);
   flameOuter.position.set(0.04, 0.42, 0);
+  flameOuter.userData.noMerge = true;
   const flameInner = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.28, 6), flameInnerMat);
   flameInner.position.set(0.06, 0.36, 0.02);
+  flameInner.userData.noMerge = true;
   hearth.add(flameOuter, flameInner);
   house.add(hearth);
 
@@ -900,6 +905,7 @@ export function buildWalkinHouse(envUniforms) {
   bcFrame.castShadow = true;
   bookcase.add(bcFrame);
   const bookPalette = ['#c85442', '#4a7c78', '#d9a441', '#5a6e8c', '#8c5c46', '#728e54', '#e3d5bc'];
+  const bookMats = bookPalette.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.75 }));
   for (let row = 0; row < 5; row++) {
     const shelfY = 0.24 + row * 0.42;
     const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.04, 1.22), cedarMat);
@@ -910,7 +916,7 @@ export function buildWalkinHouse(envUniforms) {
       const bw = 0.08 + rng() * 0.06;
       const bk = new THREE.Mesh(
         new THREE.BoxGeometry(0.28, bh, bw),
-        new THREE.MeshStandardMaterial({ color: bookPalette[(row * 7 + b) % bookPalette.length], roughness: 0.75 })
+        bookMats[(row * 7 + b) % bookMats.length]
       );
       bk.position.set(-0.12, shelfY + 0.02 + bh * 0.5, -0.48 + b * 0.155);
       bookcase.add(bk);
@@ -942,25 +948,27 @@ export function buildWalkinHouse(envUniforms) {
   artCanvas.rotation.y = -Math.PI * 0.5;
   house.add(artFrame, artCanvas);
 
+  // Move all furnished interior objects into a dedicated cullable + batched group (zero draw calls when viewing far away!)
+  const interiorGroup = new THREE.Group();
+  interiorGroup.name = 'HouseInteriorFurnishings';
+  interiorGroup.userData.noMerge = true;
+  const interiorItems = house.children.slice(shellChildCount);
+  for (const item of interiorItems) {
+    interiorGroup.add(item);
+  }
+  house.add(interiorGroup);
+
   // =========================================================================
   // 5. WARM INTERIOR LIGHTING & FRONT PORCH HANGING LANTERN
+  //    (Unified into 1 central cozy PointLight + warm emissive shades/halos to keep global shader cost fast!)
   // =========================================================================
-  // Cozy warm ceiling lights (always gently illuminating the furnished rooms, stronger at dusk/night!)
-  const livingLight = new THREE.PointLight('#ffcb82', 1.65, 11.5, 1.5);
-  livingLight.position.set(-2.2, fy + 2.45, 1.0);
-  const diningLight = new THREE.PointLight('#ffd492', 1.45, 11.5, 1.5);
-  diningLight.position.set(-1.35, fy + 2.05, -1.45);
-  const bedroomLight = new THREE.PointLight('#ffca7d', 1.35, 10.5, 1.5);
-  bedroomLight.position.set(2.45, fy + 2.25, -1.25);
-  const fireLight = new THREE.PointLight('#ff7c2e', 1.25, 6.2, 1.8);
-  fireLight.position.set(-3.95, fy + 0.55, 1.35);
-  house.add(livingLight, diningLight, bedroomLight, fireLight);
+  const houseLight = new THREE.PointLight('#ffd08a', 2.45, 16.0, 1.25);
+  houseLight.position.set(0.0, fy + 2.45, 0.25);
+  house.add(houseLight);
 
   // Warm Hanging Front Porch Lantern
   const porchLantern = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.22), lampShadeMat);
   porchLantern.position.set(-0.35, floorY + 2.85, D * 0.5 + 0.78);
-  const porchLight = new THREE.PointLight('#ffb658', 0.2, 11.0, 1.6);
-  porchLight.position.set(-0.35, floorY + 2.72, D * 0.5 + 0.78);
   const porchHalo = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: haloTex,
@@ -973,7 +981,11 @@ export function buildWalkinHouse(envUniforms) {
   );
   porchHalo.position.set(-0.35, floorY + 2.82, D * 0.5 + 0.78);
   porchHalo.scale.set(1.75, 1.75, 1);
-  house.add(porchLantern, porchLight, porchHalo);
+  house.add(porchLantern, porchHalo);
+
+  // Batch static meshes (interior disables sun-shadow casting; exterior keeps full roof/wall shadows!)
+  batchStaticMeshes(interiorGroup, { disableShadow: true });
+  batchStaticMeshes(house);
 
   // Curved Stepping-Stone Path linking Playground to Front Porch Steps!
   const stepPathMat = new THREE.MeshStandardMaterial({ color: '#b4b7ab', roughness: 0.88 });
@@ -1048,33 +1060,39 @@ export function buildWalkinHouse(envUniforms) {
     doorOpen = Boolean(open);
   }
 
+  const houseWorldCenter = new THREE.Vector3(wh.x, wh.padY + 2.0, wh.z);
+
   function update(dt, elapsed, cameraPos, lanternIntensity = 0.0, lanternGlow = 0.12) {
     // Auto-open front door smoothly whenever camera approaches closely or enters the house!
     const distToDoor = cameraPos ? cameraPos.distanceTo(doorWorldPos) : 99;
+    const distToHouse = cameraPos ? cameraPos.distanceTo(houseWorldCenter) : 99;
     const inside = cameraPos ? isPointInside(cameraPos) : false;
+
+    // Cull indoor furnishings cleanly when camera is far away (>34m, e.g. at creek bridge, tea pavilion, veg garden!)
+    interiorGroup.visible = inside || distToHouse < 34.0;
+
     const shouldOpen = doorOpen || inside || distToDoor < 5.2;
     const targetAng = shouldOpen ? Math.PI * 0.58 : 0.0;
     doorAngle = THREE.MathUtils.lerp(doorAngle, targetAng, 1 - Math.exp(-dt * 6.5));
     doorPivot.rotation.y = doorAngle;
 
     // Gentle living fireplace flame flicker & warm interior lighting glow!
-    const flicker = 1.0 + Math.sin(elapsed * 9.5) * 0.10 + Math.cos(elapsed * 15.2) * 0.06;
-    flameOuter.scale.set(1.0 + Math.sin(elapsed * 11) * 0.08, 0.92 + Math.sin(elapsed * 14) * 0.16, 1.0);
-    flameInner.scale.set(1.0, 0.88 + Math.cos(elapsed * 17) * 0.18, 1.0);
-    fireLight.intensity = 1.15 * flicker;
+    const flicker = 1.0 + Math.sin(elapsed * 9.5) * 0.06 + Math.cos(elapsed * 15.2) * 0.04;
+    if (interiorGroup.visible) {
+      flameOuter.scale.set(1.0 + Math.sin(elapsed * 11) * 0.08, 0.92 + Math.sin(elapsed * 14) * 0.16, 1.0);
+      flameInner.scale.set(1.0, 0.88 + Math.cos(elapsed * 17) * 0.18, 1.0);
+    }
 
     const nightBoost = 1.0 + (lanternIntensity / 4.2) * 1.15;
-    livingLight.intensity = 1.65 * nightBoost;
-    diningLight.intensity = 1.45 * nightBoost;
-    bedroomLight.intensity = 1.35 * nightBoost;
-    lampShadeMat.emissiveIntensity = 0.45 + lanternGlow * 0.55;
+    houseLight.intensity = 2.45 * nightBoost * flicker;
+    lampShadeMat.emissiveIntensity = 0.48 + lanternGlow * 0.55;
 
-    porchLight.intensity = 0.15 + lanternIntensity * 0.88;
     porchHalo.material.opacity = lanternIntensity > 0.05 ? Math.min(0.55, (lanternIntensity / 4.2) * 0.48) : 0;
   }
 
   return {
     group: root,
+    interiorGroup,
     roomViews,
     doorWorldPos,
     isPointInside,

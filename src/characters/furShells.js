@@ -187,20 +187,31 @@ export function createPlushFuzzShells(geometry, {
   return group;
 }
 
+const _furCacheMap = new WeakMap();
+
 /**
- * Updates light direction/color uniforms on all fur shells inside an Object3D tree
- * whenever the lighting mood (day / sunset / night) transitions.
+ * Updates light direction/color uniforms on all cached fur shells inside an Object3D tree
+ * whenever the lighting mood (day / sunset / night) transitions (zero per-frame tree traverse!).
  */
 export function updateFurShellLighting(root, sunDir, sunColor, ambientTint, fogColor = null, fogDensity = 0.0145) {
-  root.traverse((obj) => {
-    if (obj.userData?.isFurShell && obj.material?.uniforms) {
-      obj.material.uniforms.uSunDir.value.copy(sunDir).normalize();
-      obj.material.uniforms.uSunColor.value.copy(sunColor);
-      obj.material.uniforms.uAmbientTint.value.copy(ambientTint);
-      if (fogColor && obj.material.uniforms.uFogColor) {
-        obj.material.uniforms.uFogColor.value.copy(fogColor);
-        obj.material.uniforms.uFogDensity.value = fogDensity;
+  let cached = _furCacheMap.get(root);
+  if (!cached) {
+    cached = [];
+    root.traverse((obj) => {
+      if (obj.userData?.isFurShell && obj.material?.uniforms) {
+        cached.push(obj.material.uniforms);
       }
+    });
+    _furCacheMap.set(root, cached);
+  }
+  for (let i = 0; i < cached.length; i++) {
+    const u = cached[i];
+    u.uSunDir.value.copy(sunDir).normalize();
+    u.uSunColor.value.copy(sunColor);
+    u.uAmbientTint.value.copy(ambientTint);
+    if (fogColor && u.uFogColor) {
+      u.uFogColor.value.copy(fogColor);
+      u.uFogDensity.value = fogDensity;
     }
-  });
+  }
 }

@@ -1027,10 +1027,10 @@ function buildBearCharacter({
       baseColor: furBaseHex,
       tipColor: furHighlightHex,
       furDensityMap: shared.furDensityMap,
-      shellCount: 5,
+      shellCount: 3,
       furLength: 0.013,
       densityScale: 13.0,
-      opacity: isYier ? 0.25 : 0.40
+      opacity: isYier ? 0.30 : 0.46
     })
   );
 
@@ -1051,10 +1051,10 @@ function buildBearCharacter({
       baseColor: furBaseHex,
       tipColor: furHighlightHex,
       furDensityMap: shared.furDensityMap,
-      shellCount: 4,
+      shellCount: 2,
       furLength: 0.013,
       densityScale: 9.0,
-      opacity: 0.38
+      opacity: 0.44
     })
   );
 
@@ -1072,10 +1072,10 @@ function buildBearCharacter({
       baseColor: furBaseHex,
       tipColor: furHighlightHex,
       furDensityMap: shared.furDensityMap,
-      shellCount: 4,
+      shellCount: 2,
       furLength: 0.011,
       densityScale: 10.0,
-      opacity: 0.28
+      opacity: 0.34
     })
   );
   bodyGroup.add(leftArmPivot);
@@ -1093,10 +1093,10 @@ function buildBearCharacter({
       baseColor: furBaseHex,
       tipColor: furHighlightHex,
       furDensityMap: shared.furDensityMap,
-      shellCount: 4,
+      shellCount: 2,
       furLength: 0.011,
       densityScale: 10.0,
-      opacity: 0.28
+      opacity: 0.34
     })
   );
   bodyGroup.add(rightArmPivot);
@@ -1149,10 +1149,10 @@ function buildBearCharacter({
         baseColor: darkFootTip ? '#38221b' : furBaseHex,
         tipColor: darkFootTip ? '#5a3c31' : furHighlightHex,
         furDensityMap: shared.furDensityMap,
-        shellCount: 3,
+        shellCount: 2,
         furLength: 0.010,
         densityScale: 9.0,
-        opacity: darkFootTip ? 0.30 : 0.28
+        opacity: darkFootTip ? 0.36 : 0.34
       })
     );
 
@@ -1187,10 +1187,10 @@ function buildBearCharacter({
       baseColor: furBaseHex,
       tipColor: furHighlightHex,
       furDensityMap: shared.furDensityMap,
-      shellCount: 5,
+      shellCount: 3,
       furLength: 0.014,
       densityScale: 15.0,
-      opacity: isYier ? 0.25 : 0.42
+      opacity: isYier ? 0.30 : 0.48
     })
   );
 
@@ -1213,10 +1213,10 @@ function buildBearCharacter({
         baseColor: isYier ? '#38221b' : furBaseHex,
         tipColor: isYier ? '#5a3c31' : furHighlightHex,
         furDensityMap: shared.furDensityMap,
-        shellCount: 4,
+        shellCount: 2,
         furLength: 0.012,
         densityScale: 9.0,
-        opacity: isYier ? 0.32 : 0.40
+        opacity: isYier ? 0.38 : 0.46
       })
     );
 

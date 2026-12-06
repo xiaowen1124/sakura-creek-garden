@@ -113,6 +113,7 @@ export function buildSakuraPetalSystem(petalSpawnZones) {
     p.vry = (rng() - 0.5) * 2.1;
     p.vrz = (rng() - 0.5) * 2.6;
     p.scale = 0.68 + rng() * 0.72;
+    p.floorY = Math.max(WATER_Y + 0.04, getTerrainHeight(p.x, p.z) + 0.05);
   }
 
   for (let i = 0; i < maxFalling; i++) {
@@ -258,6 +259,9 @@ export function buildSakuraPetalSystem(petalSpawnZones) {
     if (activeFalling > 0) {
       const gustX = (0.38 + Math.sin(elapsed * 0.45) * 0.22 + Math.cos(elapsed * 1.05) * 0.14) * windStrength;
       const gustZ = (0.14 + Math.cos(elapsed * 0.37) * 0.16) * windStrength;
+      const wh = LANDMARKS.walkinHouse;
+      const whCos = Math.cos(wh.rotY);
+      const whSin = Math.sin(wh.rotY);
 
       for (let i = 0; i < activeFalling; i++) {
         const p = falling[i];
@@ -273,15 +277,17 @@ export function buildSakuraPetalSystem(petalSpawnZones) {
         p.ry += (p.vry + windStrength * 0.45) * dt;
         p.rz += (p.vrz + flutterCos * 1.2) * dt;
 
-        const floorY = Math.max(WATER_Y + 0.04, getTerrainHeight(p.x, p.z) + 0.05);
+        // Only query multi-octave terrain height when petal descends near its cached ground elevation!
+        if (p.y < p.floorY + 0.75) {
+          p.floorY = Math.max(WATER_Y + 0.04, getTerrainHeight(p.x, p.z) + 0.05);
+        }
         // Keep falling petals from drifting indoors through the Walk-in House walls/roof
-        const wh = LANDMARKS.walkinHouse;
         const hdx = p.x - wh.x;
         const hdz = p.z - wh.z;
-        const hlx = hdx * Math.cos(wh.rotY) - hdz * Math.sin(wh.rotY);
-        const hlz = hdx * Math.sin(wh.rotY) + hdz * Math.cos(wh.rotY);
+        const hlx = hdx * whCos - hdz * whSin;
+        const hlz = hdx * whSin + hdz * whCos;
         const insideHouse = Math.abs(hlx) < 5.0 && Math.abs(hlz) < 4.1 && p.y < wh.padY + 4.5;
-        if (insideHouse || p.y <= floorY || p.x > 38 || p.x < -46 || p.z > 24 || p.z < -36) {
+        if (insideHouse || p.y <= p.floorY || p.x > 38 || p.x < -46 || p.z > 24 || p.z < -36) {
           resetFallingPetal(p, false);
         }
 

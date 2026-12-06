@@ -176,7 +176,7 @@ const rainFragmentShader = /* glsl */ `
     if (uRainOpacity < 0.005 || vFade < 0.005) discard;
     float edgeX = 1.0 - abs(vUv.x * 2.0 - 1.0);
     float edgeY = sin(vUv.y * 3.14159);
-    float a = edgeX * edgeY * vFade * uRainOpacity * 0.52;
+    float a = edgeX * edgeY * vFade * uRainOpacity * 0.58;
     if (a < 0.005) discard;
     gl_FragColor = vec4(uRainColor, a);
     #include <tonemapping_fragment>
@@ -267,9 +267,9 @@ export function buildWeatherSystem(pixelRatio = 1) {
     uFocusPos: { value: new THREE.Vector3(0, 2.0, 0) },
   };
 
-  // 1. 5,200 GPU-Animated Slanted Rain Streaks (2,200 dense focus-tile + 3,000 full-world curtain!)
-  const localRainCount = 2200;
-  const wideRainCount = 3000;
+  // 1. 3,300 GPU-Animated Slanted Rain Streaks (1,400 dense focus-tile + 1,900 full-world curtain!)
+  const localRainCount = 1400;
+  const wideRainCount = 1900;
   const rainCount = localRainCount + wideRainCount;
   const baseQuad = new THREE.PlaneGeometry(2, 2);
   const rainGeo = new THREE.InstancedBufferGeometry();
@@ -328,9 +328,9 @@ export function buildWeatherSystem(pixelRatio = 1) {
   rainMesh.renderOrder = 6;
   group.add(rainMesh);
 
-  // 2. 4,200 Swirling Multi-Size Snowflakes (1,800 dense focus-tile + 2,400 full-world curtain!)
-  const localSnowCount = 1800;
-  const wideSnowCount = 2400;
+  // 2. 2,800 Swirling Multi-Size Snowflakes (1,200 dense focus-tile + 1,600 full-world curtain!)
+  const localSnowCount = 1200;
+  const wideSnowCount = 1600;
   const snowCount = localSnowCount + wideSnowCount;
   const snowPos = new Float32Array(snowCount * 3);
   const snowSeeds = new Float32Array(snowCount * 4);

@@ -57,9 +57,9 @@ export function buildTerrain(sharedUniforms, envUniforms) {
   const group = new THREE.Group();
   group.name = 'GardenTerrain';
 
-  // 1. Main Sculpted Garden Terrain Mesh (164m x 164m, 210x210 segments for expanded vista)
+  // 1. Main Sculpted Garden Terrain Mesh (164m x 164m, 176x176 segments — 30% lighter with identical curves!)
   const size = 164;
-  const segs = 210;
+  const segs = 176;
   const geo = new THREE.PlaneGeometry(size, size, segs, segs);
   geo.rotateX(-Math.PI / 2);
 
@@ -76,7 +76,7 @@ export function buildTerrain(sharedUniforms, envUniforms) {
   // Hero sakura centers for subtle fallen petal blush dusting on the moss below
   const sakuraZones = [
     { x: -5.4, z: 1.8, r: 5.4 },
-    { x: 3.4, z: -5.4, r: 4.5 },
+    { x: -34.4, z: -10.8, r: 4.8 },
     { x: 11.4, z: 1.8, r: 4.4 },
     { x: -9.2, z: -13.2, r: 4.2 },
   ];

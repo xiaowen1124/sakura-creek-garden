@@ -553,6 +553,12 @@ export function buildGardenCharacters({ playground = null } = {}) {
   pairGroup.add(yier.root, bubu.root);
   spotAnchor.add(pairGroup);
 
+  // Collect fur-shell groups so wavy creek reflection can skip transparent micro-fuzz while still reflecting solid bears!
+  const furShellGroups = [];
+  pairGroup.traverse((obj) => {
+    if (obj.name === 'PlushFuzzShells') furShellGroups.push(obj);
+  });
+
   // Soft contact shadows under Yier & Bubu so they always feel grounded on grass, wood, or cushions
   const shadowTex = createContactShadowTexture();
   const shadowMat = new THREE.MeshBasicMaterial({
@@ -790,6 +796,7 @@ export function buildGardenCharacters({ playground = null } = {}) {
 
   return {
     group: root,
+    furShellGroups,
     spots,
     get currentSpotId() { return currentSpotId; },
     get visible() { return visible; },

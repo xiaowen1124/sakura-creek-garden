@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LANDMARKS, createRng, getTerrainHeight } from './layout.js';
 import { createSoftMistTexture, createWoodTextures } from '../textures/materialTextures.js';
 import { applySnowCapShader } from './weather.js';
+import { batchStaticMeshes } from './perfUtils.js';
 
 // Soft golden fine play-sand texture for the playground court
 function createPlaySandTexture() {
@@ -289,6 +290,7 @@ export function buildWoodlandPlayground(envUniforms) {
 
   // Rotating turntable platform + brass center column + striped canopy + 4 bobbing ponies!
   const carRotor = new THREE.Group();
+  carRotor.userData.noMerge = true;
   carRotor.position.y = 0.16;
   carouselGroup.add(carRotor);
 
@@ -517,6 +519,7 @@ export function buildWoodlandPlayground(envUniforms) {
   seesawGroup.add(axle);
 
   const seesawPivot = new THREE.Group();
+  seesawPivot.userData.noMerge = true;
   seesawPivot.position.y = 0.58;
   const plank = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.085, 0.30), honeyMat);
   plank.castShadow = true;
@@ -560,6 +563,7 @@ export function buildWoodlandPlayground(envUniforms) {
   springGroup.add(coil);
 
   const springRiderPivot = new THREE.Group();
+  springRiderPivot.userData.noMerge = true;
   springRiderPivot.position.y = 0.32;
   const springPony = createWoodenPony(tealMat, honeyMat, creamMat);
   springPony.scale.setScalar(0.95);
@@ -649,7 +653,6 @@ export function buildWoodlandPlayground(envUniforms) {
     emissiveIntensity: 0.14,
     roughness: 0.35,
   });
-  const parkLights = [];
   const parkHalos = [];
   const lampAnchorTops = [];
 
@@ -666,11 +669,6 @@ export function buildWoodlandPlayground(envUniforms) {
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.12, 10), ironMat);
     cap.position.set(lx, 3.58, lz);
     court.add(cap);
-
-    const ptLight = new THREE.PointLight('#ffae4c', 0, 14.5, 1.6);
-    ptLight.position.set(lx, 3.38, lz);
-    court.add(ptLight);
-    parkLights.push(ptLight);
 
     const halo = new THREE.Sprite(
       new THREE.SpriteMaterial({
@@ -745,6 +743,11 @@ export function buildWoodlandPlayground(envUniforms) {
     root.add(stone);
   }
 
+  // Protect live animated swing pivots & bunting flags from static batching, then merge all static park geometry!
+  for (const sp of swingPivots) sp.userData.noMerge = true;
+  for (const fl of buntingFlags) fl.mesh.userData.noMerge = true;
+  batchStaticMeshes(root);
+
   let bearsOnSwings = false;
   let bearsOnSeesaw = false;
   const swingAngles = [0, 0];
@@ -784,9 +787,8 @@ export function buildWoodlandPlayground(envUniforms) {
 
     // Warm playground park lamp posts at Dusk & Night
     lampGlowMat.emissiveIntensity = lanternGlow;
-    for (let i = 0; i < parkLights.length; i++) {
+    for (let i = 0; i < parkHalos.length; i++) {
       const flick = 1.0 + Math.sin(elapsed * 4.9 + i * 2.3) * 0.03;
-      parkLights[i].intensity = lanternIntensity * 0.92 * flick;
       parkHalos[i].material.opacity = lanternIntensity > 0.05 ? Math.min(0.58, (lanternIntensity / 4.2) * 0.50 * flick) : 0;
     }
   }

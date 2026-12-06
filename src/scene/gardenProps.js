@@ -12,10 +12,11 @@ import {
 } from './layout.js';
 import { createGraniteTextures, createSoftMistTexture } from '../textures/materialTextures.js';
 import { applySnowCapShader } from './weather.js';
+import { batchStaticMeshes } from './perfUtils.js';
 
 // Sculpt an organic mossy garden boulder with smooth multi-octave displacement and upward-facing moss mask
 function createMossyBoulderGeometry(rx, ry, rz, seed) {
-  const geo = new THREE.IcosahedronGeometry(1, 4);
+  const geo = new THREE.IcosahedronGeometry(1, 3);
   const pos = geo.attributes.position;
   const v = new THREE.Vector3();
 
@@ -538,7 +539,11 @@ export function buildGardenProps(envUniforms) {
 
   // 5. Animated Shishi-odoshi bamboo water fountain
   const shishi = buildShishiOdoshi(boulderMat);
+  shishi.group.userData.noMerge = true;
   root.add(shishi.group);
+
+  // Batch static boulders, stepping stones, bamboo fence & stone lantern pieces into minimal draw calls!
+  batchStaticMeshes(root);
 
   return {
     group: root,

@@ -107,24 +107,21 @@ function createDragonflyModel(species, shared) {
   const eyeColor = species === 'akiakane' ? '#8c2818' : species === 'ginyanma' ? '#1ea58e' : '#3d6f8c';
   const thoraxColor = species === 'akiakane' ? '#8e4522' : species === 'ginyanma' ? '#2c7e54' : '#587890';
 
-  const thoraxMat = new THREE.MeshPhysicalMaterial({
+  const thoraxMat = new THREE.MeshStandardMaterial({
     color: thoraxColor,
-    roughness: 0.32,
+    roughness: 0.30,
     metalness: 0.28,
-    clearcoat: 0.55,
   });
-  const eyeMat = new THREE.MeshPhysicalMaterial({
+  const eyeMat = new THREE.MeshStandardMaterial({
     color: eyeColor,
     roughness: 0.14,
     metalness: 0.35,
-    clearcoat: 0.85,
   });
 
   // Sculpted muscular synthorax tilted forward organically
   const thorax = new THREE.Mesh(shared.dfThoraxGeo, thoraxMat);
   thorax.position.set(0, 0.004, 0.025);
   thorax.rotation.x = 0.28;
-  thorax.castShadow = true;
   root.add(thorax);
 
   // Sculpted head with twin wrap-around faceted compound eyes
@@ -140,7 +137,6 @@ function createDragonflyModel(species, shared) {
 
   // 10-segment tapered articulated abdomen + twin cerci tail pincers
   const abdomen = new THREE.Mesh(shared.dfAbdomenGeo, bodyMat);
-  abdomen.castShadow = true;
   root.add(abdomen);
 
   for (const sx of [-1, 1]) {
@@ -230,13 +226,11 @@ function createButterflyModel(species, shared) {
   leftPivot.position.set(-0.004, 0.004, 0.006);
   const leftWing = new THREE.Mesh(shared.bfWingGeo, wingMat);
   leftWing.scale.x = -1;
-  leftWing.castShadow = true;
   leftPivot.add(leftWing);
 
   const rightPivot = new THREE.Group();
   rightPivot.position.set(0.004, 0.004, 0.006);
   const rightWing = new THREE.Mesh(shared.bfWingGeo, wingMat);
-  rightWing.castShadow = true;
   rightPivot.add(rightWing);
 
   root.add(leftPivot, rightPivot);
@@ -253,7 +247,6 @@ function createBeeModel(shared) {
   const abdomen = new THREE.Mesh(shared.beeAbdomenGeo, shared.beeAbdomenMat);
   abdomen.rotation.x = Math.PI * 0.5 - 0.16;
   abdomen.position.set(0, -0.004, -0.020);
-  abdomen.castShadow = true;
 
   // Fuzzy warm golden-ochre thorax
   const thorax = new THREE.Mesh(shared.beeThoraxGeo, shared.beeThoraxMat);
@@ -318,7 +311,6 @@ function createLadybugModel(shared) {
   // Glossy red 7-spot domed elytra
   const shell = new THREE.Mesh(shared.ladybugShellGeo, shared.ladybugMat);
   shell.position.y = 0.004;
-  shell.castShadow = true;
   root.add(shell);
 
   // Flat dark underside
@@ -840,7 +832,7 @@ export function buildGardenWildlife({
   // Shared geometries & realistic PBR materials (minimizes GPU memory & draw overhead)
   const shared = {
     darkChitinMat: new THREE.MeshStandardMaterial({ color: '#1c1816', roughness: 0.42, metalness: 0.15 }),
-    darkGlossMat: new THREE.MeshPhysicalMaterial({ color: '#121010', roughness: 0.08, clearcoat: 0.9 }),
+    darkGlossMat: new THREE.MeshStandardMaterial({ color: '#121010', roughness: 0.10, metalness: 0.15 }),
     whiteMat: new THREE.MeshStandardMaterial({ color: '#f8f6f0', roughness: 0.45 }),
 
     // Dragonfly assets
@@ -853,56 +845,50 @@ export function buildGardenWildlife({
     dfForeWingGeo: createDragonflyWingGeo(0.128, 0.036),
     dfHindWingGeo: createDragonflyWingGeo(0.122, 0.044),
     dragonflyBodyMats: {
-      akiakane: new THREE.MeshPhysicalMaterial({
+      akiakane: new THREE.MeshStandardMaterial({
         map: createDragonflyBodyTexture('akiakane'),
-        roughness: 0.28,
+        roughness: 0.24,
         metalness: 0.25,
-        clearcoat: 0.55,
       }),
-      ginyanma: new THREE.MeshPhysicalMaterial({
+      ginyanma: new THREE.MeshStandardMaterial({
         map: createDragonflyBodyTexture('ginyanma'),
-        roughness: 0.22,
+        roughness: 0.20,
         metalness: 0.42,
-        clearcoat: 0.72,
       }),
-      shiokara: new THREE.MeshPhysicalMaterial({
+      shiokara: new THREE.MeshStandardMaterial({
         map: createDragonflyBodyTexture('shiokara'),
-        roughness: 0.34,
+        roughness: 0.30,
         metalness: 0.22,
-        clearcoat: 0.45,
       }),
     },
     dragonflyWingMats: {
-      akiakane: new THREE.MeshPhysicalMaterial({
+      akiakane: new THREE.MeshStandardMaterial({
         map: createDragonflyWingTexture('rgba(236, 178, 96, 0.46)', '#4c1e12'),
         transparent: true,
         opacity: 0.92,
         alphaTest: 0.04,
         roughness: 0.14,
-        metalness: 0.12,
-        clearcoat: 0.8,
+        metalness: 0.14,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
-      ginyanma: new THREE.MeshPhysicalMaterial({
+      ginyanma: new THREE.MeshStandardMaterial({
         map: createDragonflyWingTexture('rgba(165, 224, 232, 0.34)', '#1c2b36'),
         transparent: true,
         opacity: 0.90,
         alphaTest: 0.04,
         roughness: 0.12,
         metalness: 0.18,
-        clearcoat: 0.85,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
-      shiokara: new THREE.MeshPhysicalMaterial({
+      shiokara: new THREE.MeshStandardMaterial({
         map: createDragonflyWingTexture('rgba(195, 218, 238, 0.34)', '#2a2a30'),
         transparent: true,
         opacity: 0.90,
         alphaTest: 0.04,
         roughness: 0.14,
         metalness: 0.14,
-        clearcoat: 0.75,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
@@ -932,13 +918,12 @@ export function buildGardenWildlife({
         roughness: 0.62,
         side: THREE.DoubleSide,
       }),
-      kuroageha: new THREE.MeshPhysicalMaterial({
+      kuroageha: new THREE.MeshStandardMaterial({
         map: createButterflyWingTexture('kuroageha'),
         transparent: true,
         alphaTest: 0.25,
-        roughness: 0.38,
+        roughness: 0.36,
         metalness: 0.22,
-        clearcoat: 0.35,
         side: THREE.DoubleSide,
       }),
       monshiro: new THREE.MeshStandardMaterial({
@@ -959,7 +944,7 @@ export function buildGardenWildlife({
     beeWingGeo: createDragonflyWingGeo(0.036, 0.018),
     beeAbdomenMat: new THREE.MeshStandardMaterial({ map: createBeeBodyTexture(), roughness: 0.84 }),
     beeThoraxMat: new THREE.MeshStandardMaterial({ color: '#c48628', roughness: 0.92 }),
-    beeWingMat: new THREE.MeshPhysicalMaterial({
+    beeWingMat: new THREE.MeshStandardMaterial({
       map: createDragonflyWingTexture('rgba(245, 240, 224, 0.25)', '#5c4b34'),
       transparent: true,
       opacity: 0.72,
@@ -975,11 +960,10 @@ export function buildGardenWildlife({
     ladybugPronotumGeo: new THREE.SphereGeometry(0.013, 10, 8).scale(1.1, 0.65, 0.85),
     ladybugDotGeo: new THREE.SphereGeometry(0.0028, 6, 6),
     ladybugLegGeo: new THREE.CylinderGeometry(0.0012, 0.0009, 0.014, 4),
-    ladybugMat: new THREE.MeshPhysicalMaterial({
+    ladybugMat: new THREE.MeshStandardMaterial({
       map: createLadybugTexture(),
       roughness: 0.14,
-      clearcoat: 0.95,
-      clearcoatRoughness: 0.08,
+      metalness: 0.12,
     }),
 
     // Water strider assets
@@ -1004,17 +988,16 @@ export function buildGardenWildlife({
     birdLegGeo: new THREE.CylinderGeometry(0.0032, 0.0026, 0.068, 6),
     birdToeGeo: new THREE.CylinderGeometry(0.0018, 0.0012, 0.024, 5),
     birdBodyMats: {
-      kingfisher: new THREE.MeshPhysicalMaterial({
+      kingfisher: new THREE.MeshStandardMaterial({
         map: createBirdPlumageTexture('kingfisher'),
-        roughness: 0.44,
-        metalness: 0.14,
-        clearcoat: 0.25,
+        roughness: 0.42,
+        metalness: 0.16,
       }),
       mejiro: new THREE.MeshStandardMaterial({ map: createBirdPlumageTexture('mejiro'), roughness: 0.68 }),
       sparrow: new THREE.MeshStandardMaterial({ map: createBirdPlumageTexture('sparrow'), roughness: 0.74 }),
     },
     birdWingMats: {
-      kingfisher: new THREE.MeshPhysicalMaterial({
+      kingfisher: new THREE.MeshStandardMaterial({
         map: createBirdWingFeatherTexture('kingfisher'),
         transparent: true,
         alphaTest: 0.28,
@@ -1038,11 +1021,10 @@ export function buildGardenWildlife({
       }),
     },
     birdFoldedWingMats: {
-      kingfisher: new THREE.MeshPhysicalMaterial({
+      kingfisher: new THREE.MeshStandardMaterial({
         color: '#115d80',
-        roughness: 0.42,
+        roughness: 0.40,
         metalness: 0.18,
-        clearcoat: 0.28,
         side: THREE.DoubleSide,
       }),
       mejiro: new THREE.MeshStandardMaterial({ color: '#5c7c2e', roughness: 0.68, side: THREE.DoubleSide }),
@@ -1062,43 +1044,37 @@ export function buildGardenWildlife({
     frogForearmGeo: new THREE.CapsuleGeometry(0.0068, 0.024, 5, 8),
     frogForeToeGeo: new THREE.CylinderGeometry(0.0018, 0.0016, 0.016, 5),
     frogSkinMats: {
-      amagaeru: new THREE.MeshPhysicalMaterial({
+      amagaeru: new THREE.MeshStandardMaterial({
         map: createFrogSkinTexture('amagaeru'),
-        roughness: 0.24,
-        clearcoat: 0.75,
-        clearcoatRoughness: 0.14,
+        roughness: 0.20,
+        metalness: 0.08,
       }),
-      tonosama: new THREE.MeshPhysicalMaterial({
+      tonosama: new THREE.MeshStandardMaterial({
         map: createFrogSkinTexture('tonosama'),
-        roughness: 0.26,
-        clearcoat: 0.70,
-        clearcoatRoughness: 0.16,
+        roughness: 0.22,
+        metalness: 0.08,
       }),
     },
     frogLimbMats: {
-      amagaeru: new THREE.MeshPhysicalMaterial({
+      amagaeru: new THREE.MeshStandardMaterial({
         color: '#5ab83c',
-        roughness: 0.25,
-        clearcoat: 0.72,
-        clearcoatRoughness: 0.16,
+        roughness: 0.22,
+        metalness: 0.06,
       }),
-      tonosama: new THREE.MeshPhysicalMaterial({
+      tonosama: new THREE.MeshStandardMaterial({
         color: '#5a8838',
-        roughness: 0.28,
-        clearcoat: 0.68,
-        clearcoatRoughness: 0.18,
+        roughness: 0.24,
+        metalness: 0.06,
       }),
     },
-    frogBellyMat: new THREE.MeshPhysicalMaterial({
+    frogBellyMat: new THREE.MeshStandardMaterial({
       color: '#e8ecd5',
-      roughness: 0.30,
-      clearcoat: 0.55,
+      roughness: 0.28,
     }),
-    frogIrisMat: new THREE.MeshPhysicalMaterial({
+    frogIrisMat: new THREE.MeshStandardMaterial({
       color: '#dfa222',
-      roughness: 0.12,
+      roughness: 0.14,
       metalness: 0.35,
-      clearcoat: 0.9,
     }),
     frogWebMat: new THREE.MeshStandardMaterial({
       color: '#7da852',
@@ -1611,24 +1587,22 @@ export function buildGardenWildlife({
       onRipple = null,
       onFrogCroak = null,
       onBirdChirp = null,
+      cameraPos = null,
     } = env;
 
     const isWinter = seasonId === 'winter' || snowAmount > 0.45;
     const isNight = lightId === 'night';
     const heavyRain = rainStrength > 0.35;
 
+    // Distance-cull 2cm creekside insects & frogs when camera is far from the central creek (>26m, e.g. house/playground/veg garden)
+    const nearCreek = !cameraPos || Math.hypot(cameraPos.x - 1.5, cameraPos.z + 1.0) < 26.0;
+
     // Ecological visibility:
-    // - Butterflies & bees love sunny/mild daytime in Spring/Summer/Autumn; tuck away in rain, night & winter
-    const showDiurnalInsects = !isWinter && !isNight && !heavyRain;
-    // - Dragonflies love warm Spring/Summer/Autumn daytime & gentle dusk; hide in heavy rain, night & winter
-    const showDragonflies = !isWinter && !isNight && rainStrength < 0.45;
-    // - Frogs thrive in Spring/Summer/Autumn — especially lively in RAIN & MOONLIGHT; hibernate in winter!
-    const showFrogs = !isWinter;
-    // - Water striders skim on calm unfrozen water in non-winter
-    const showStriders = !isWinter && rainStrength < 0.55;
-    // - Ladybugs active in non-winter mild daytime
-    const showLadybugs = !isWinter && !heavyRain;
-    // - Birds stay YEAR-ROUND (fluffed charmingly in winter snow too!), quiet down at night
+    const showDiurnalInsects = nearCreek && !isWinter && !isNight && !heavyRain;
+    const showDragonflies = nearCreek && !isWinter && !isNight && rainStrength < 0.45;
+    const showFrogs = nearCreek && !isWinter;
+    const showStriders = nearCreek && !isWinter && rainStrength < 0.55;
+    const showLadybugs = nearCreek && !isWinter && !heavyRain;
     const showBirds = true;
 
     butterflyGroup.visible = showDiurnalInsects;

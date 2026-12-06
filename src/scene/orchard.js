@@ -3,6 +3,7 @@ import { createRng, getTerrainHeight } from './layout.js';
 import { createCherryBarkTextures } from '../textures/materialTextures.js';
 import { applyBotanicalShader } from '../shaders/foliageShader.js';
 import { applySnowCapShader } from './weather.js';
+import { batchStaticMeshes } from './perfUtils.js';
 
 // Procedural botanical orchard foliage & blossom sprig texture generator
 function createOrchardLeafTexture({ leafA, leafB, blossomColor = null, blossomRatio = 0, seed = 101 }) {
@@ -351,11 +352,11 @@ export function buildSeasonalOrchard(foliageUniforms, envUniforms) {
     canopyInst.receiveShadow = true;
     root.add(canopyInst);
 
-    // 3D Sculpted Fruits InstancedMesh (seasonal visibility & ripening color!)
-    const fruitMat = new THREE.MeshPhysicalMaterial({
+    // 3D Sculpted Fruits InstancedMesh (fast StandardMaterial — glossy without full clearcoat physical shader!)
+    const fruitMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
-      roughness: type === 'peach' ? 0.58 : 0.24,
-      clearcoat: type === 'peach' ? 0.12 : 0.65,
+      roughness: type === 'peach' ? 0.56 : 0.22,
+      metalness: 0.05,
     });
     const fruits = byType[type].fruits;
     const fruitInst = new THREE.InstancedMesh(fruitGeo, fruitMat, fruits.length);
@@ -370,7 +371,7 @@ export function buildSeasonalOrchard(foliageUniforms, envUniforms) {
       fruitInst.setMatrixAt(idx, dummy.matrix);
     });
     fruitInst.instanceMatrix.needsUpdate = true;
-    fruitInst.castShadow = true;
+    fruitInst.castShadow = false;
     root.add(fruitInst);
 
     speciesMeshes[type] = { mat, canopyInst, fruitMat, fruitInst, fruits };
@@ -412,7 +413,7 @@ export function buildSeasonalOrchard(foliageUniforms, envUniforms) {
     bMesh.castShadow = true;
     root.add(bMesh);
 
-    const fMat = new THREE.MeshPhysicalMaterial({ color: fHex, roughness: 0.25, clearcoat: 0.6 });
+    const fMat = new THREE.MeshStandardMaterial({ color: fHex, roughness: 0.24, metalness: 0.05 });
     for (let k = 0; k < 6; k++) {
       const a = (k / 6) * Math.PI * 2;
       const fr = new THREE.Mesh(fruitGeo, fMat);
@@ -421,7 +422,12 @@ export function buildSeasonalOrchard(foliageUniforms, envUniforms) {
       harvestFruitGroup.add(fr);
     }
   }
+  harvestFruitGroup.userData.noMerge = true;
+  batchStaticMeshes(harvestFruitGroup, { disableShadow: true });
   root.add(harvestFruitGroup);
+
+  // Merge all 14 orchard tree trunks/boughs + ladder + baskets into just ~3 draw calls!
+  batchStaticMeshes(root);
 
   // =========================================================================
   // AUTHENTIC FOUR-SEASON ORCHARD STATE TRANSITIONS (春花 / 夏荫 / 秋果 / 冬雪挂橘柿)

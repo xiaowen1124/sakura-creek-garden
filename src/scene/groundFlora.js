@@ -388,8 +388,8 @@ export function buildGroundFlora(foliageUniforms) {
   });
 
   const grassPositions = [];
-  const maxAttempts = 25000;
-  const targetCount = 6500;
+  const maxAttempts = 20000;
+  const targetCount = 4600;
 
   for (let i = 0; i < maxAttempts && grassPositions.length < targetCount; i++) {
     const x = -42 + rng() * 80;
@@ -409,7 +409,7 @@ export function buildGroundFlora(foliageUniforms) {
       x,
       y,
       z,
-      scale: 0.65 + rng() * 0.95 + (creekDist < 1.8 ? 0.25 : 0),
+      scale: 0.74 + rng() * 0.98 + (creekDist < 1.8 ? 0.25 : 0),
       rotY: rng() * Math.PI * 2,
       tint: 0.84 + rng() * 0.30,
     });
@@ -742,5 +742,5 @@ export function buildGroundFlora(foliageUniforms) {
     }
   }
 
-  return { group: root, update, applySeasonState, lilyPadAnchors };
+  return { group: root, grassInst, flowerStemInst, flowerPetalInst, update, applySeasonState, lilyPadAnchors };
 }

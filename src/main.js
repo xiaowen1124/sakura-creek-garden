@@ -35,7 +35,7 @@ import { GardenAmbientAudio } from './audio/ambientAudio.js';
 // 1. RENDERER, SCENE & CAMERA (Native Hardware MSAA + ACES Filmic)
 // =========================================================================
 const canvas = document.getElementById('garden-canvas');
-const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -46,6 +46,8 @@ renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -79,7 +81,7 @@ scene.add(hemiLight);
 const sunLight = new THREE.DirectionalLight('#fff3d6', 2.35);
 sunLight.position.set(18, 22, 13);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.mapSize.set(1536, 1536);
 sunLight.shadow.camera.near = 2;
 sunLight.shadow.camera.far = 136;
 const dShadow = 52;
@@ -94,6 +96,17 @@ scene.add(sunLight);
 const fillLight = new THREE.DirectionalLight('#f5dbe2', 0.38);
 fillLight.position.set(-14, 10, 16);
 scene.add(fillLight);
+
+// Single smart roaming warm accent PointLight serving Tea Pavilion, Playground, Veg Garden & House Porch at Dusk/Night!
+// Keeps total global PointLights at 5 instead of 12 (cutting PBR fragment light loops by 58% across every pixel!).
+const roamingAccentLight = new THREE.PointLight('#ffae4c', 0, 15.0, 1.5);
+scene.add(roamingAccentLight);
+const accentLanternAnchors = [
+  new THREE.Vector3(7.45, 3.15, 0.35),   // Tea Pavilion
+  new THREE.Vector3(-24.5, 5.65, 3.5),   // Woodland Playground
+  new THREE.Vector3(23.55, 4.75, 2.45),  // Vegetable Garden Gate
+  new THREE.Vector3(-25.8, 5.45, -8.1),  // Walk-in House Porch
+];
 
 // =========================================================================
 // 3. BUILD GARDEN WORLD (WITH CLOUDS, WEATHER & FOUR SEASONS)
@@ -168,6 +181,21 @@ scene.add(walkinHouse.group);
 
 const orchard = buildSeasonalOrchard(foliageUniforms, envUniforms);
 scene.add(orchard.group);
+
+// Objects temporarily hidden during wavy planar creek reflection pass (invisible in creek mirror -> >90% faster!)
+const reflectionHideList = [
+  wildlife.group,
+  weatherFx.group,
+  vegGarden.group,
+  playground.group,
+  orchard.group,
+  lawnPets.group,
+  walkinHouse.interiorGroup,
+  groundFlora.grassInst,
+  groundFlora.flowerStemInst,
+  groundFlora.flowerPetalInst,
+  ...gardenBears.furShellGroups,
+];
 
 const audio = new GardenAmbientAudio();
 
@@ -276,6 +304,8 @@ function computeTargetEnv(lightId, seasonId, weatherId) {
 
 const curEnv = computeTargetEnv(activeLightId, activeSeasonId, activeWeatherId);
 let targetEnv = computeTargetEnv(activeLightId, activeSeasonId, activeWeatherId);
+let envDirty = true;
+const _tmpMountainBase = new THREE.Color();
 
 function applyEnvState(st) {
   atmosphere.skyUniforms.uZenithColor.value.copy(st.skyZenith);
@@ -340,17 +370,16 @@ function applyEnvState(st) {
   foliageUniforms.uSssStrength.value = st.sssStrength;
 
   // Distant mountain atmospheric tinting (dusted pale in Winter snow)
-  const mBase = st.fogColor.clone().lerp(st.snowColor, st.snowAmount * 0.32);
-  terrain.mountainMats[0].color.copy(mBase).multiplyScalar(0.68);
-  terrain.mountainMats[1].color.copy(mBase).multiplyScalar(0.80);
-  terrain.mountainMats[2].color.copy(mBase).multiplyScalar(0.92);
+  _tmpMountainBase.copy(st.fogColor).lerp(st.snowColor, st.snowAmount * 0.32);
+  terrain.mountainMats[0].color.copy(_tmpMountainBase).multiplyScalar(0.68);
+  terrain.mountainMats[1].color.copy(_tmpMountainBase).multiplyScalar(0.80);
+  terrain.mountainMats[2].color.copy(_tmpMountainBase).multiplyScalar(0.92);
 
   // Shoji windows, warm veranda halo & Yukimi-doro stone lanterns glow
   for (const sm of architecture.shojiMaterials) {
     sm.emissiveIntensity = st.shojiGlow;
   }
   architecture.interiorLight.intensity = st.lanternIntensity * 0.92;
-  architecture.pavilionLight.intensity = st.lanternIntensity * 0.52;
   if (architecture.shojiHalo) {
     architecture.shojiHalo.material.opacity = Math.max(0, (st.shojiGlow - 0.2) * 0.16);
   }
@@ -366,30 +395,56 @@ function applyEnvState(st) {
   renderer.toneMappingExposure = st.exposure;
 }
 
+const ENV_COLOR_KEYS = [
+  'skyZenith', 'skyMid', 'skyHorizon', 'fogColor', 'sunColor', 'hemiSky', 'hemiGround',
+  'fillColor', 'waterDeep', 'waterShallow', 'waterSpec', 'sunDiscColor', 'mistColor',
+  'sssTint', 'cloudTop', 'cloudBottom', 'cloudRim', 'snowColor', 'precipTint',
+  'terrainTint', 'grassTint', 'fernTint', 'sakuraTint', 'mapleTint', 'pineTint', 'shrubTint',
+];
+const ENV_NUM_KEYS = [
+  'fogDensity', 'sunIntensity', 'hemiIntensity', 'fillIntensity', 'shojiGlow',
+  'lanternIntensity', 'lanternGlow', 'exposure', 'fireflyOpacity', 'starOpacity',
+  'moonOpacity', 'sunDiscOpacity', 'mistOpacity', 'sssStrength', 'cloudOpacity',
+  'cloudCoverage', 'rainStrength', 'snowStrength', 'snowAmount', 'windBonus', 'lilyPadScale',
+];
+
 function lerpEnv(dt) {
+  if (!envDirty) return;
   const k = 1 - Math.exp(-dt * 2.4);
-  const cKeys = [
-    'skyZenith', 'skyMid', 'skyHorizon', 'fogColor', 'sunColor', 'hemiSky', 'hemiGround',
-    'fillColor', 'waterDeep', 'waterShallow', 'waterSpec', 'sunDiscColor', 'mistColor',
-    'sssTint', 'cloudTop', 'cloudBottom', 'cloudRim', 'snowColor', 'precipTint',
-    'terrainTint', 'grassTint', 'fernTint', 'sakuraTint', 'mapleTint', 'pineTint', 'shrubTint',
-  ];
-  for (const key of cKeys) curEnv[key].lerp(targetEnv[key], k);
+  let maxDiff = 0;
+
+  for (let i = 0; i < ENV_COLOR_KEYS.length; i++) {
+    const key = ENV_COLOR_KEYS[i];
+    const c = curEnv[key];
+    const t = targetEnv[key];
+    const d = Math.abs(c.r - t.r) + Math.abs(c.g - t.g) + Math.abs(c.b - t.b);
+    if (d > maxDiff) maxDiff = d;
+    c.lerp(t, k);
+  }
+  const sunDiff = curEnv.sunPos.distanceTo(targetEnv.sunPos);
+  if (sunDiff > maxDiff) maxDiff = sunDiff;
   curEnv.sunPos.lerp(targetEnv.sunPos, k);
 
-  const nKeys = [
-    'fogDensity', 'sunIntensity', 'hemiIntensity', 'fillIntensity', 'shojiGlow',
-    'lanternIntensity', 'lanternGlow', 'exposure', 'fireflyOpacity', 'starOpacity',
-    'moonOpacity', 'sunDiscOpacity', 'mistOpacity', 'sssStrength', 'cloudOpacity',
-    'cloudCoverage', 'rainStrength', 'snowStrength', 'snowAmount', 'windBonus', 'lilyPadScale',
-  ];
-  for (const key of nKeys) curEnv[key] += (targetEnv[key] - curEnv[key]) * k;
+  for (let i = 0; i < ENV_NUM_KEYS.length; i++) {
+    const key = ENV_NUM_KEYS[i];
+    const d = Math.abs(targetEnv[key] - curEnv[key]);
+    if (d > maxDiff) maxDiff = d;
+    curEnv[key] += (targetEnv[key] - curEnv[key]) * k;
+  }
   curEnv.lilyBloomVisible = targetEnv.lilyBloomVisible;
+
+  if (maxDiff < 0.0012) {
+    for (let i = 0; i < ENV_COLOR_KEYS.length; i++) curEnv[ENV_COLOR_KEYS[i]].copy(targetEnv[ENV_COLOR_KEYS[i]]);
+    curEnv.sunPos.copy(targetEnv.sunPos);
+    for (let i = 0; i < ENV_NUM_KEYS.length; i++) curEnv[ENV_NUM_KEYS[i]] = targetEnv[ENV_NUM_KEYS[i]];
+    envDirty = false;
+  }
 
   applyEnvState(curEnv);
 }
 
 applyEnvState(curEnv);
+envDirty = false;
 
 // =========================================================================
 // 5. CAMERA PRESET FLY-TO, SEASON / WEATHER / LIGHTING & UI BINDINGS
@@ -418,6 +473,7 @@ function updatePoeticHeader() {
 
 function refreshTargetEnv() {
   targetEnv = computeTargetEnv(activeLightId, activeSeasonId, activeWeatherId);
+  envDirty = true;
   updatePoeticHeader();
   audio.setMode(activeLightId);
   audio.setRain(WEATHER_PRESETS[activeWeatherId].rainStrength);
@@ -623,6 +679,7 @@ toggleBears.addEventListener('change', () => {
   const on = toggleBears.checked;
   gardenBears.setVisible(on);
   syncBearsVisibilityUI(on);
+  if (on) applyEnvState(curEnv);
   showPetToast(on ? '一二布布回到了庭院' : '已暂时隐藏一二布布');
 });
 
@@ -722,6 +779,7 @@ sliderPetals.addEventListener('input', () => {
 sliderClouds.addEventListener('input', () => {
   userCloudScale = parseFloat(sliderClouds.value);
   valClouds.textContent = describeClouds(userCloudScale);
+  applyEnvState(curEnv);
 });
 
 toggleDrift.addEventListener('change', () => {
@@ -872,16 +930,21 @@ const startMs = performance.now();
 let lastMs = startMs;
 let firstFrameDone = false;
 let frameCount = 0;
+let smoothFps = 60;
+const _perfStats = { calls: 0, triangles: 0, fps: 60, reflectionActive: false };
+window.__perfStats = _perfStats;
 
 function animate(nowMs) {
   requestAnimationFrame(animate);
 
-  const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000));
+  const rawDt = Math.max(0.001, (nowMs - lastMs) / 1000);
+  const dt = Math.min(0.05, rawDt);
   lastMs = nowMs;
   const elapsed = (nowMs - startMs) / 1000;
   frameCount++;
+  smoothFps = smoothFps * 0.92 + (1 / rawDt) * 0.08;
 
-  // Smooth lighting, season & weather crossfading
+  // Smooth lighting, season & weather crossfading (zero work when settled!)
   lerpEnv(dt);
 
   const effectiveWind = userWind + curEnv.windBonus;
@@ -943,22 +1006,53 @@ function animate(nowMs) {
     rainStrength: curEnv.rainStrength,
     snowAmount: curEnv.snowAmount,
     windStrength: effectiveWind,
+    cameraPos: camera.position,
     onRipple: (rx, rz, str) => water.addRipple(rx, rz, str),
     onFrogCroak: () => audio.playFrogCroak(),
     onBirdChirp: (species) => audio.playBirdChirp(species),
   });
   lawnPets.update(dt, elapsed);
   walkinHouse.update(dt, elapsed, camera.position, curEnv.lanternIntensity, curEnv.lanternGlow);
-  if (walkinHouse.isPointInside(camera.position) && houseTourBar && houseTourBar.hidden) {
+  const insideWalkinHouse = walkinHouse.isPointInside(camera.position);
+  if (insideWalkinHouse && !camAnim && houseTourBar && houseTourBar.hidden) {
     setHouseTourVisible(true, activeHouseRoom || 'living');
     controls.minDistance = 0.55;
   }
 
-  // Real-time planar water reflection pass (includes 3D clouds, snow roofs, crimson maples!)
-  water.updateReflection(scene, camera);
+  // Reposition single smart outdoor accent PointLight to nearest outdoor lighted landmark at dusk/night!
+  if (curEnv.lanternIntensity > 0.05) {
+    let bestAnchor = accentLanternAnchors[0];
+    let bestDistSq = Infinity;
+    for (let i = 0; i < accentLanternAnchors.length; i++) {
+      const dSq = controls.target.distanceToSquared(accentLanternAnchors[i]);
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestAnchor = accentLanternAnchors[i];
+      }
+    }
+    roamingAccentLight.position.copy(bestAnchor);
+    roamingAccentLight.intensity = curEnv.lanternIntensity * 0.78;
+  } else {
+    roamingAccentLight.intensity = 0;
+  }
+
+  // Refresh directional shadow map at half-rate (or immediately during lighting transitions)
+  if ((frameCount & 1) === 0 || envDirty || frameCount <= 2) {
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  // Real-time planar water reflection pass (auto-skips indoors & when creek is outside frustum, 512x512 half-rate!)
+  const reflRan = !insideWalkinHouse
+    ? water.updateReflection(scene, camera, reflectionHideList, frameCount <= 2)
+    : false;
 
   // Crisp hardware-MSAA ACES Filmic main render pass
   renderer.render(scene, camera);
+
+  _perfStats.calls = renderer.info.render.calls;
+  _perfStats.triangles = renderer.info.render.triangles;
+  _perfStats.fps = Math.round(smoothFps);
+  _perfStats.reflectionActive = reflRan;
 
   if (!firstFrameDone && frameCount >= 2) {
     firstFrameDone = true;

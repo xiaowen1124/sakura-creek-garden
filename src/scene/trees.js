@@ -968,7 +968,7 @@ export function buildTreesAndShrubs(foliageUniforms, envUniforms) {
     });
     inst.instanceMatrix.needsUpdate = true;
     inst.instanceColor.needsUpdate = true;
-    inst.castShadow = true;
+    inst.castShadow = false;
     inst.receiveShadow = true;
     return inst;
   };
